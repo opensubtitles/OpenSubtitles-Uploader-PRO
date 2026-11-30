@@ -90,7 +90,9 @@ If you hold more than one level, the most privileged one applies — a gold memb
 
 Levels below these cannot upload subtitles at all, so no allowance applies to them.
 
-If a batch is larger than your remaining allowance, it is refused as a whole rather than uploaded halfway, so you never end up with a partial release. Your remaining allowance is shown above the Upload button and in the menu under your username, where **My Uploads** lists your upload history.
+**Partial uploads:** If a batch is larger than your remaining allowance, the uploader will upload as many subtitles as your allowance permits and skip the rest. For example, if you select 10 subtitles but only have 3 uploads remaining, the first 3 will be uploaded and the remaining 7 will be skipped (not marked as failed), so you can upload them later when your allowance refreshes.
+
+Your remaining allowance is shown above the Upload button and in the menu under your username, where **My Uploads** lists your upload history.
 
 ### 🔗 Remove Links from Subtitles
 

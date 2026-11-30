@@ -126,6 +126,13 @@ export const isSeriesLevelFallback = (imdbId, movie, featuresByImdbId, guessItFo
   // If the IMDb ID is explicitly marked as an episode, it's not a fallback
   if (attrs?.feature_type === 'Episode') return false;
 
+  // Check if we successfully resolved an episode IMDb ID via XML-RPC BestGuess
+  const xmlRpcEpisodeImdb = resolveXmlRpcEpisodeImdbId(movie, guessItForPath);
+  if (xmlRpcEpisodeImdb && String(xmlRpcEpisodeImdb) === String(imdbId)) {
+    // This IMDb ID came from XML-RPC episode resolution, so it's episode-specific, not a fallback
+    return false;
+  }
+
   // If it's a series/tvshow AND we have season/episode info, it's a fallback
   const isSeries = attrs?.feature_type === 'Tvshow' || attrs?.feature_type === 'tv_series';
   const season = getEffectiveSeason(movie, guessItForPath);

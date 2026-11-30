@@ -113,12 +113,28 @@ export class SubtitleUploadService {
         userInfo,
         results.totalSubtitles
       );
+
+      // Track how many subtitles we can actually upload
+      let allowedUploadCount = results.totalSubtitles;
+
       if (!batchCheck.allowed) {
-        results.limitBlocked = true;
-        results.limitReason = batchCheck.reason;
-        addDebugInfo(`⛔ Upload blocked by local rate limit: ${batchCheck.reason}`);
-        return results;
+        // Batch is too large for remaining allowance
+        if (batchCheck.allowPartial && batchCheck.allowedCount > 0) {
+          // Partial upload allowed - restrict to allowedCount
+          allowedUploadCount = batchCheck.allowedCount;
+          addDebugInfo(
+            `⚠️ Batch too large (${results.totalSubtitles} requested, ${allowedUploadCount} allowed). ` +
+            `Uploading first ${allowedUploadCount} subtitles. Reason: ${batchCheck.reason}`
+          );
+        } else {
+          // Hard block - no uploads allowed at all
+          results.limitBlocked = true;
+          results.limitReason = batchCheck.reason;
+          addDebugInfo(`⛔ Upload blocked by local rate limit: ${batchCheck.reason}`);
+          return results;
+        }
       }
+
       if (batchCheck.limitState.enforced) {
         addDebugInfo(
           `📒 Upload allowance: ${batchCheck.limitState.allowance} remaining (${batchCheck.limitState.reason})`
@@ -127,9 +143,17 @@ export class SubtitleUploadService {
         addDebugInfo(`📒 Upload limits not enforced: ${batchCheck.limitState.reason}`);
       }
 
+      // Track how many subtitles we've actually attempted to upload (counts toward the allowedUploadCount limit)
+      let uploadedCount = 0;
+
       // Process each video group
       for (const [videoPath, { video, subtitles, movieData }] of videoGroups) {
         if (results.limitBlocked) break;
+        // Stop if we've reached the allowed upload count
+        if (uploadedCount >= allowedUploadCount) {
+          addDebugInfo(`⏸️ Reached upload limit (${uploadedCount}/${allowedUploadCount}), stopping batch`);
+          break;
+        }
         addDebugInfo(`🎬 Processing video: ${video.name}`);
 
         try {
@@ -156,7 +180,14 @@ export class SubtitleUploadService {
           addDebugInfo(`📋 Sorted ${subtitles.length} subtitles for ${video.name}: HI first, then non-HI`);
 
           for (const subtitle of sortedSubtitles) {
-            addDebugInfo(`📤 Attempting upload for subtitle: ${subtitle.name}`);
+            // Check if we've reached the allowed upload count
+            if (uploadedCount >= allowedUploadCount) {
+              addDebugInfo(`⏸️ Skipping ${subtitle.name} - upload limit reached (${uploadedCount}/${allowedUploadCount})`);
+              break;
+            }
+
+            uploadedCount++; // Count this subtitle toward the limit
+            addDebugInfo(`📤 Attempting upload for subtitle: ${subtitle.name} (${uploadedCount}/${allowedUploadCount})`);
 
             const uploadData = await this.prepareUploadDataForSingleSubtitle({
               video,
@@ -391,7 +422,14 @@ export class SubtitleUploadService {
 
       for (const subtitle of sortedOrphanedSubtitles) {
         if (results.limitBlocked) break;
-        addDebugInfo(`📝 Processing orphaned subtitle: ${subtitle.name}`);
+        // Check if we've reached the allowed upload count
+        if (uploadedCount >= allowedUploadCount) {
+          addDebugInfo(`⏸️ Skipping orphaned ${subtitle.name} - upload limit reached (${uploadedCount}/${allowedUploadCount})`);
+          break;
+        }
+
+        uploadedCount++; // Count this subtitle toward the limit
+        addDebugInfo(`📝 Processing orphaned subtitle: ${subtitle.name} (${uploadedCount}/${allowedUploadCount})`);
 
         try {
           const movieData = movieGuesses[subtitle.fullPath];
