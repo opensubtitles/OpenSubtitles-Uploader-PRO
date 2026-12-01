@@ -97,6 +97,97 @@ describe('sessionKeepAlive', () => {
     assert.strictEqual(await pingOnce(() => 'token-abc'), false);
   });
 
+  test('pingOnce reports a 401 through onUnauthorized with the rejected token', async () => {
+    XmlRpcService.noOperation = async () => ({
+      status: '401 Unauthorized',
+      acknowledged: false,
+      unauthorized: true,
+    });
+    const rejected = [];
+
+    const acknowledged = await pingOnce(() => 'token-dead', {
+      onUnauthorized: token => rejected.push(token),
+    });
+
+    assert.strictEqual(acknowledged, false);
+    assert.deepStrictEqual(rejected, ['token-dead']);
+  });
+
+  test('network failures and 5xx never trigger onUnauthorized', async () => {
+    let calls = 0;
+    const onUnauthorized = () => {
+      calls += 1;
+    };
+
+    XmlRpcService.noOperation = async () => {
+      throw new Error('XML-RPC NoOperation failed: 503 Service Unavailable');
+    };
+    await pingOnce(() => 'token-abc', { onUnauthorized });
+
+    XmlRpcService.noOperation = async () => ({
+      status: '503 Service Unavailable',
+      acknowledged: false,
+      unauthorized: false,
+    });
+    await pingOnce(() => 'token-abc', { onUnauthorized });
+
+    assert.strictEqual(calls, 0);
+  });
+
+  test('a throwing onUnauthorized does not make pingOnce reject', async () => {
+    XmlRpcService.noOperation = async () => ({
+      status: '401 Unauthorized',
+      acknowledged: false,
+      unauthorized: true,
+    });
+
+    const result = await pingOnce(() => 'token-abc', {
+      onUnauthorized: () => {
+        throw new Error('handler bug');
+      },
+    });
+
+    assert.strictEqual(result, false);
+  });
+
+  test('the running keep-alive forwards a 401 to its onUnauthorized', async () => {
+    XmlRpcService.noOperation = async () => ({
+      status: '401 Unauthorized',
+      acknowledged: false,
+      unauthorized: true,
+    });
+    const rejected = [];
+
+    startSessionKeepAlive(() => 'token-dead', 10, {
+      onUnauthorized: token => rejected.push(token),
+    });
+    await new Promise(resolve => setTimeout(resolve, 30));
+    stopSessionKeepAlive();
+
+    assert.ok(rejected.length >= 1, 'expected the 401 to be reported');
+    assert.strictEqual(rejected[0], 'token-dead');
+  });
+
+  test('a 401 arriving after stop is not reported', async () => {
+    let release;
+    XmlRpcService.noOperation = () =>
+      new Promise(resolve => {
+        release = () =>
+          resolve({ status: '401 Unauthorized', acknowledged: false, unauthorized: true });
+      });
+    const rejected = [];
+
+    startSessionKeepAlive(() => 'token-old', 5, {
+      onUnauthorized: token => rejected.push(token),
+    });
+    await new Promise(resolve => setTimeout(resolve, 15));
+    stopSessionKeepAlive();
+    release();
+    await new Promise(resolve => setTimeout(resolve, 5));
+
+    assert.deepStrictEqual(rejected, []);
+  });
+
   test('start schedules repeated pings and stop cancels them', async () => {
     let pings = 0;
     XmlRpcService.noOperation = async () => {
@@ -241,6 +332,7 @@ describe('XmlRpcService.noOperation', () => {
     assert.deepStrictEqual(await XmlRpcService.noOperation(''), {
       status: '406 No session',
       acknowledged: false,
+      unauthorized: false,
     });
     assert.strictEqual(called, false);
   });

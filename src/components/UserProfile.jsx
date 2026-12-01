@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useTheme } from '../contexts/ThemeContext.jsx';
 import { UploadLedgerService } from '../services/uploadLedgerService.js';
@@ -21,11 +21,24 @@ const UserProfile = ({ onShowUploadHistory }) => {
     isAnonymous,
     getUserPreferredLanguages,
     clearError,
+    sessionExpired,
+    acknowledgeSessionExpired,
   } = useAuth();
   const { isDark } = useTheme();
 
   const [showLoginDialog, setShowLoginDialog] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
+
+  // The server ended a session the app was using (expired, logged out on
+  // another device, password changed): ask for a login once, username prefilled
+  // by the dialog. Not a retry loop - dismissing the dialog leaves it closed.
+  useEffect(() => {
+    if (sessionExpired) {
+      acknowledgeSessionExpired();
+      clearError();
+      setShowLoginDialog(true);
+    }
+  }, [sessionExpired, acknowledgeSessionExpired, clearError]);
 
   // Handle logout
   const handleLogout = async () => {

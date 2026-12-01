@@ -640,6 +640,49 @@ fn handle_cli_args() -> bool {
     false
 }
 
+// --- Session token in the OS keychain -------------------------------------
+//
+// The OpenSubtitles session token is a bearer credential that lives for up to
+// 30 days when the user ticks "Keep me logged in", so it is kept in the OS
+// keychain (macOS Keychain, Windows Credential Manager, Linux Secret Service)
+// rather than in the webview's localStorage. The frontend side is
+// src/utils/secureTokenStore.js. Error strings never include the token.
+
+const KEYCHAIN_SERVICE: &str = "com.opensubtitles.uploader.pro.v2";
+const KEYCHAIN_ACCOUNT: &str = "session-token";
+
+fn keychain_entry() -> Result<keyring::Entry, String> {
+    keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT)
+        .map_err(|e| format!("keychain unavailable: {}", e))
+}
+
+#[tauri::command]
+fn secure_token_get() -> Result<Option<String>, String> {
+    match keychain_entry()?.get_password() {
+        Ok(token) => Ok(Some(token)),
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(e) => Err(format!("keychain read failed: {}", e)),
+    }
+}
+
+#[tauri::command]
+fn secure_token_set(token: String) -> Result<(), String> {
+    if token.is_empty() {
+        return Err("refusing to store an empty token".into());
+    }
+    keychain_entry()?
+        .set_password(&token)
+        .map_err(|e| format!("keychain write failed: {}", e))
+}
+
+#[tauri::command]
+fn secure_token_delete() -> Result<(), String> {
+    match keychain_entry()?.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(e) => Err(format!("keychain delete failed: {}", e)),
+    }
+}
+
 fn main() {
     // Handle CLI arguments that should exit immediately
     if handle_cli_args() {
@@ -653,7 +696,7 @@ fn main() {
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
-        .invoke_handler(tauri::generate_handler![open_file_native, reveal_file_native, create_test_file_native, download_file_native, download_with_progress, save_downloaded_file, get_writable_download_path, install_dmg_file])
+        .invoke_handler(tauri::generate_handler![open_file_native, reveal_file_native, create_test_file_native, download_file_native, download_with_progress, save_downloaded_file, get_writable_download_path, install_dmg_file, secure_token_get, secure_token_set, secure_token_delete])
         .setup(|app| {
             #[cfg(debug_assertions)] // only include this code on debug builds
             {

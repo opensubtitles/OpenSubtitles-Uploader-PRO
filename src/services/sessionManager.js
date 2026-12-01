@@ -4,8 +4,7 @@
  */
 
 import { hideSensitiveData, logSensitiveData } from '../utils/securityUtils.js';
-import { SESSION_TOKEN_KEY } from '../utils/sessionUtils.js';
-import { safeSetItem } from '../utils/storageQuota.js';
+import { clearStoredToken, getStoredToken, storeToken } from '../utils/secureTokenStore.js';
 
 /**
  * Legacy key. This used to be the store, but `detectSession` never read it, so
@@ -78,15 +77,10 @@ export class SessionManager {
    */
   static storeSessionId(sessionId) {
     try {
-      // safeSetItem rather than a bare write: on a full quota this reclaims
-      // cache space instead of just losing the session.
-      safeSetItem(SESSION_TOKEN_KEY, sessionId, { label: 'session token' });
-
-      // Verify storage worked
-      const stored = localStorage.getItem(SESSION_TOKEN_KEY);
-      console.log(
-        `🔐 SessionManager: ✅ Session ID stored successfully - Verification: ${stored === sessionId}`
-      );
+      // The secure store writes to the system keychain on desktop and falls
+      // back to localStorage (quota-safe) on the web.
+      const stored = storeToken(sessionId);
+      console.log(`🔐 SessionManager: Session ID stored: ${stored}`);
     } catch (error) {
       console.error('🔐 SessionManager: ❌ Failed to store session ID:', error);
     }
@@ -98,7 +92,7 @@ export class SessionManager {
    */
   static getStoredSessionId() {
     try {
-      return localStorage.getItem(SESSION_TOKEN_KEY) || null;
+      return getStoredToken() || null;
     } catch (error) {
       console.error('🔐 SessionManager: ❌ Failed to retrieve session ID:', error);
       return null;
@@ -109,13 +103,11 @@ export class SessionManager {
    * Clear stored session data
    */
   static clearStoredSession() {
-    try {
-      localStorage.removeItem(SESSION_TOKEN_KEY);
-      this.purgeLegacyStorage();
-      console.log('SessionManager: Stored session cleared');
-    } catch (error) {
-      console.error('SessionManager: Failed to clear session:', error);
-    }
+    clearStoredToken().catch(error =>
+      console.error('SessionManager: Failed to clear session:', error)
+    );
+    this.purgeLegacyStorage();
+    console.log('SessionManager: Stored session cleared');
   }
 
   /**

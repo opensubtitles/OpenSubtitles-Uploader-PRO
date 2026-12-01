@@ -3,7 +3,12 @@ import authService from '../services/authService.js';
 import { SessionManager } from '../services/sessionManager.js';
 import { startSessionKeepAlive, stopSessionKeepAlive } from '../services/sessionKeepAlive.js';
 import { detectSession, logSessionDetection, SessionSource } from '../utils/sessionUtils.js';
-import { persistAuthData, persistRememberedUsername } from '../utils/authStorage.js';
+import {
+  persistAuthData,
+  persistKeepLoggedInPreference,
+  persistRememberedUsername,
+} from '../utils/authStorage.js';
+import { initSecureTokenStore } from '../utils/secureTokenStore.js';
 
 /**
  * Authentication context for managing login state across the application
@@ -44,11 +49,19 @@ export const AuthProvider = ({ children }) => {
   // unreachable. Distinct from being logged out: the credentials are still on
   // disk and deserve another attempt once connectivity returns.
   const [needsRecheck, setNeedsRecheck] = useState(false);
+  // Set when the server rejected a session the app had believed in (at launch,
+  // after idle, or on a keep-alive ping). The UI answers it by opening the
+  // login form once; it is not set for a first-time user who never logged in.
+  const [sessionExpired, setSessionExpired] = useState(false);
 
   // Initialize authentication on component mount
   useEffect(() => {
     const initAuth = async () => {
       try {
+        // The token lives in the system keychain on desktop; load it before
+        // anything below reads it synchronously.
+        await initSecureTokenStore();
+
         // Use unified session detection system
         const sessionDetection = logSessionDetection('AuthContext Initialization');
 
@@ -93,6 +106,9 @@ export const AuthProvider = ({ children }) => {
             setToken(null);
             // Clear invalid stored session
             SessionManager.clearStoredSession();
+            if (sessionDetection.source === SessionSource.STORED_TOKEN) {
+              setSessionExpired(true);
+            }
           }
         } else {
           // No URL parameter, try to restore from localStorage
@@ -120,6 +136,7 @@ export const AuthProvider = ({ children }) => {
               setIsAuthenticated(false);
               setUser(null);
               setToken(null);
+              setSessionExpired(true);
             }
           } else {
             // No stored session, user needs to login
@@ -212,6 +229,7 @@ export const AuthProvider = ({ children }) => {
         setIsAuthenticated(false);
         setUser(null);
         setToken(null);
+        setSessionExpired(true);
       }
     };
 
@@ -225,17 +243,35 @@ export const AuthProvider = ({ children }) => {
   }, [isAuthenticated]);
 
   // Keep the OpenSubtitles session from expiring while the app is open.
-  // The server drops an idle session after six hours; NoOperation resets that
-  // window. Only runs while authenticated, and stops on logout or unmount.
+  // The server drops an idle session after 24 hours (30 days with "Keep me
+  // logged in"); NoOperation resets that window. Only runs while
+  // authenticated, and stops on logout or unmount. A 401 from the ping means
+  // the session was ended elsewhere (password change, "log out all devices"):
+  // drop the token and ask for a login.
   useEffect(() => {
     if (!isAuthenticated || !token) {
       stopSessionKeepAlive();
       return undefined;
     }
 
+    const handleRejected = async rejectedToken => {
+      // A newer login may have replaced the token while the ping was in flight.
+      if (authService.getToken() && authService.getToken() !== rejectedToken) {
+        return;
+      }
+      console.log('❌ Server ended the session - please log in again');
+      await authService.clearAuthData();
+      setIsAuthenticated(false);
+      setUser(null);
+      setToken(null);
+      setSessionExpired(true);
+    };
+
     // Read the token at ping time rather than closing over it, so a token
     // refreshed mid-session is picked up without restarting the timer.
-    return startSessionKeepAlive(() => authService.getToken() || token);
+    return startSessionKeepAlive(() => authService.getToken() || token, undefined, {
+      onUnauthorized: handleRejected,
+    });
   }, [isAuthenticated, token]);
 
   /**
@@ -243,16 +279,20 @@ export const AuthProvider = ({ children }) => {
    * @param {string} username - Username
    * @param {string} password - Password
    * @param {string} language - Language code (default: 'en')
+   * @param {object} [options]
+   * @param {boolean} [options.remember=false] - "Keep me logged in"
    * @returns {Promise<Object>} Login result
    */
-  const login = async (username, password, language = 'en') => {
+  const login = async (username, password, language = 'en', { remember = false } = {}) => {
     try {
       setLoading(true);
       setError(null);
 
-      const result = await authService.loginWithHash(username, password, language);
+      persistKeepLoggedInPreference(remember);
+      const result = await authService.loginWithHash(username, password, language, { remember });
 
       if (result.success) {
+        setSessionExpired(false);
         setIsAuthenticated(true);
         setUser(result.userData);
         setToken(result.token);
@@ -369,6 +409,7 @@ export const AuthProvider = ({ children }) => {
     token,
     loading,
     error,
+    sessionExpired,
 
     // Methods
     login,
@@ -377,6 +418,7 @@ export const AuthProvider = ({ children }) => {
     getUserPreferredLanguages,
     clearError,
     refreshAuth,
+    acknowledgeSessionExpired: () => setSessionExpired(false),
 
     // Utility
     authService,

@@ -7,6 +7,7 @@
  */
 
 import { hideSensitiveData, logSensitiveData } from './securityUtils.js';
+import { getStoredToken, TOKEN_STORAGE_KEY } from './secureTokenStore.js';
 
 /**
  * Utility to safely read cookies
@@ -61,7 +62,7 @@ export const getUrlParam = param => {
  * The one localStorage key that counts as "logged in". Exported so other
  * modules bind to it rather than re-typing the string and drifting apart.
  */
-export const SESSION_TOKEN_KEY = 'opensubtitles_token';
+export const SESSION_TOKEN_KEY = TOKEN_STORAGE_KEY;
 
 /**
  * Session Source Types (for tracking where session came from)
@@ -109,8 +110,8 @@ export const detectSession = () => {
     return result;
   }
 
-  // 2. Check stored token in localStorage
-  const storedToken = getStorageItem(SESSION_TOKEN_KEY);
+  // 2. Check the stored token (system keychain on desktop, localStorage on web)
+  const storedToken = getStoredToken();
   result.debug.storedToken = hideSensitiveData(storedToken, 'session');
 
   if (storedToken) {
@@ -157,7 +158,7 @@ export const getSessionDebugInfo = () => {
     ...detection,
     hasCookies: document.cookie.length > 0,
     localStorage: {
-      token: hideSensitiveData(getStorageItem(SESSION_TOKEN_KEY), 'token'),
+      token: hideSensitiveData(getStoredToken(), 'token'),
       hasUserData: !!getStorageItem('opensubtitles_user_data'),
       loginTime: getStorageItem('opensubtitles_login_time'),
     },

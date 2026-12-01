@@ -1,7 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useTheme } from '../contexts/ThemeContext.jsx';
-import { persistRememberedUsername } from '../utils/authStorage.js';
+import {
+  getKeepLoggedInPreference,
+  getSessionLifetimeDays,
+  persistRememberedUsername,
+} from '../utils/authStorage.js';
 
 /**
  * Login dialog component for user authentication
@@ -18,9 +22,14 @@ const LoginDialog = ({ isOpen, onClose }) => {
     password: '',
   });
 
+  const [keepLoggedIn, setKeepLoggedIn] = useState(getKeepLoggedInPreference);
+  const [lifetimeDays, setLifetimeDays] = useState(getSessionLifetimeDays);
+
   // Load remembered username when dialog opens
   useEffect(() => {
     if (isOpen) {
+      setKeepLoggedIn(getKeepLoggedInPreference());
+      setLifetimeDays(getSessionLifetimeDays());
       const rememberedUsername = localStorage.getItem('opensubtitles_remembered_username');
       if (rememberedUsername) {
         setFormData(prev => ({
@@ -52,7 +61,9 @@ const LoginDialog = ({ isOpen, onClose }) => {
       return;
     }
 
-    const result = await login(formData.username, formData.password, 'en');
+    const result = await login(formData.username, formData.password, 'en', {
+      remember: keepLoggedIn,
+    });
 
     if (result.success) {
       // Save username for future logins. Guarded because this runs *after* a
@@ -182,6 +193,29 @@ const LoginDialog = ({ isOpen, onClose }) => {
             </div>
           </div>
 
+          {/* Keep me logged in */}
+          <div>
+            <label className="flex items-center gap-2 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                name="keepLoggedIn"
+                checked={keepLoggedIn}
+                onChange={e => setKeepLoggedIn(e.target.checked)}
+                className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+              />
+              <span className={`text-sm ${isDark ? 'text-gray-300' : 'text-gray-700'}`}>
+                Keep me logged in
+              </span>
+            </label>
+            <p className={`mt-1 ml-6 text-xs ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
+              {keepLoggedIn
+                ? lifetimeDays
+                  ? `You stay logged in for ${lifetimeDays} days after you last use the app, even after a restart.`
+                  : 'You stay logged in on this computer, even after a restart.'
+                : 'You will need to log in again after closing the app.'}
+            </p>
+          </div>
+
           {/* Submit Button */}
           <button
             type="submit"
@@ -239,9 +273,7 @@ const LoginDialog = ({ isOpen, onClose }) => {
             <strong>Required:</strong> You need an OpenSubtitles.org account to upload subtitles.
           </p>
           <p>Your credentials are sent securely and only used for authentication.</p>
-          <p className="mt-2">
-            <strong>Note:</strong> Your session will be remembered for 30 days.
-          </p>
+          <p>Your password is never stored on this computer.</p>
         </div>
       </div>
     </div>

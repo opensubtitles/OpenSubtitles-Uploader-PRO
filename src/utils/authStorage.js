@@ -14,11 +14,17 @@
  */
 
 import { safeSetItem } from './storageQuota.js';
+import { storeToken, TOKEN_STORAGE_KEY } from './secureTokenStore.js';
 
-export const TOKEN_KEY = 'opensubtitles_token';
+/** Legacy/web location of the token; on desktop it now lives in the keychain. */
+export const TOKEN_KEY = TOKEN_STORAGE_KEY;
 export const USER_DATA_KEY = 'opensubtitles_user_data';
 export const LOGIN_TIME_KEY = 'opensubtitles_login_time';
 export const REMEMBERED_USERNAME_KEY = 'opensubtitles_remembered_username';
+/** The user's last choice for the "Keep me logged in" checkbox ('1' / '0'). */
+export const KEEP_LOGGED_IN_KEY = 'opensubtitles_keep_logged_in';
+/** `session_lifetime` (seconds) from the last remembered login. */
+export const SESSION_LIFETIME_KEY = 'opensubtitles_session_lifetime';
 
 /**
  * Store a verified session for reuse on the next launch.
@@ -32,14 +38,20 @@ export const REMEMBERED_USERNAME_KEY = 'opensubtitles_remembered_username';
  * @param {object} [options]
  * @param {number} [options.loginTime] - epoch ms, defaults to now
  * @param {boolean} [options.rememberUsername] - also store the nickname for the login form
+ * @param {boolean} [options.persist] - false keeps the token for this run only
+ *   (an unticked "Keep me logged in"); defaults to true
  * @returns {{stored: boolean, partial: boolean}} `stored` is false only when
  *   the token itself could not be written; `partial` flags that the session is
  *   usable but something else was dropped.
  */
-export const persistAuthData = (token, userData, { loginTime, rememberUsername = true } = {}) => {
+export const persistAuthData = (
+  token,
+  userData,
+  { loginTime, rememberUsername = true, persist = true } = {}
+) => {
   const results = [];
 
-  const tokenStored = safeSetItem(TOKEN_KEY, token, { label: 'session token' });
+  const tokenStored = storeToken(token, { persist });
 
   if (userData) {
     try {
@@ -101,4 +113,53 @@ export const persistUserData = userData => {
 export const persistRememberedUsername = username => {
   if (!username) return false;
   return safeSetItem(REMEMBERED_USERNAME_KEY, username, { label: 'remembered username' });
+};
+
+/**
+ * The "Keep me logged in" checkbox state to show. Defaults to ticked: staying
+ * logged in is what a desktop app user expects, and the box is visible.
+ *
+ * @returns {boolean}
+ */
+export const getKeepLoggedInPreference = () => {
+  try {
+    return localStorage.getItem(KEEP_LOGGED_IN_KEY) !== '0';
+  } catch {
+    return true;
+  }
+};
+
+/**
+ * @param {boolean} keepLoggedIn
+ * @returns {boolean}
+ */
+export const persistKeepLoggedInPreference = keepLoggedIn =>
+  safeSetItem(KEEP_LOGGED_IN_KEY, keepLoggedIn ? '1' : '0', { label: 'login preference' });
+
+/**
+ * Remember the server's sliding session window so the login form can state it.
+ *
+ * @param {number|string} seconds - `session_lifetime` from LogIn
+ * @returns {boolean}
+ */
+export const persistSessionLifetime = seconds => {
+  const value = Number.parseInt(seconds, 10);
+  if (!Number.isFinite(value) || value <= 0) return false;
+  return safeSetItem(SESSION_LIFETIME_KEY, String(value), { label: 'session lifetime' });
+};
+
+/**
+ * Whole days of the last known remembered-session window, or null if no
+ * remembered login has happened yet.
+ *
+ * @returns {number|null}
+ */
+export const getSessionLifetimeDays = () => {
+  try {
+    const seconds = Number.parseInt(localStorage.getItem(SESSION_LIFETIME_KEY), 10);
+    if (!Number.isFinite(seconds) || seconds <= 0) return null;
+    return Math.max(1, Math.round(seconds / 86400));
+  } catch {
+    return null;
+  }
 };

@@ -3,20 +3,22 @@ import { XmlRpcService } from './api/xmlrpc.js';
 /**
  * Session keep-alive service.
  *
- * OpenSubtitles hands us a PHPSESSID as the session token and expires it six
- * hours after the last request (observed `Max-Age=21600` on every XML-RPC
- * response). XML-RPC `NoOperation` exists precisely to slide that window
- * forward without doing any work.
+ * OpenSubtitles expires a session after a period without requests: 30 days
+ * for a login with "Keep me logged in" (LogIn's `remember` option), 24 hours
+ * otherwise. XML-RPC `NoOperation` slides that window forward without doing
+ * any work.
  *
- * Scope note: this only helps while the app is running. It cannot keep a
- * session alive across app restarts - a token left untouched longer than the
- * server window is gone regardless of what the client does.
+ * Since 2026-12-01 the server answers `401 Unauthorized` to NoOperation for a
+ * token it no longer accepts (expired, logged out elsewhere, password changed).
+ * That is the one ping outcome that changes state: it is reported through
+ * `onUnauthorized` so the app can drop the token and show the login form.
+ * Everything else - network errors, 5xx - is ignored and retried next hour.
  */
 
 /**
- * How often to ping. The API docs recommend every 15 minutes; the observed
- * server window is six hours, so hourly leaves a 6x safety margin while
- * keeping the app near-silent on the network.
+ * How often to ping. The API docs recommend every 15 minutes; the shortest
+ * server window is 24 hours, so hourly leaves a wide margin while keeping the
+ * app near-silent on the network.
  */
 export const KEEP_ALIVE_INTERVAL_MS = 60 * 60 * 1000;
 
@@ -33,14 +35,17 @@ let generation = 0;
 /**
  * Send a single keep-alive ping.
  *
- * Deliberately swallows every failure. A ping is best-effort maintenance, not
- * an authentication check - `NoOperation` returns `200 OK` even for tokens the
- * server never issued, so its result can never be used to log the user out.
+ * Deliberately swallows every failure. A ping is best-effort maintenance; the
+ * only verdict it acts on is an explicit `401 Unauthorized` from the server.
  *
  * @param {() => string|null} getToken - Supplies the current session token
+ * @param {object} [options]
+ * @param {(token: string) => void} [options.onUnauthorized] - Called when the
+ *   server rejects the token. Receives the token that was rejected, so the
+ *   caller can ignore a verdict about a token it has already replaced.
  * @returns {Promise<boolean>} - True if the server acknowledged the ping
  */
-export async function pingOnce(getToken) {
+export async function pingOnce(getToken, { onUnauthorized } = {}) {
   const token = getToken();
 
   if (!token) {
@@ -51,7 +56,7 @@ export async function pingOnce(getToken) {
     // Bound the wait. delayedFetch has no timeout of its own, and a socket that
     // never answers would otherwise pin the in-flight guard forever and kill
     // keep-alive silently for the rest of the app session.
-    const { status, acknowledged } = await withTimeout(
+    const { status, acknowledged, unauthorized } = await withTimeout(
       XmlRpcService.noOperation(token),
       PING_TIMEOUT_MS
     );
@@ -60,9 +65,16 @@ export async function pingOnce(getToken) {
 
     if (acknowledged) {
       console.log('💓 Session keep-alive: session refreshed');
+    } else if (unauthorized) {
+      console.log('💓 Session keep-alive: server no longer accepts this session');
+      try {
+        onUnauthorized?.(token);
+      } catch (callbackError) {
+        console.warn('💓 Session keep-alive: logout handler failed:', callbackError.message);
+      }
     } else {
-      // 406 means the server has no session for this token. We do not clear
-      // anything here - the next GetUserInfo decides authentication state.
+      // Anything else (e.g. 406 for an empty token) is not a verdict on the
+      // session; the next GetUserInfo decides authentication state.
       console.log(`💓 Session keep-alive: server replied ${status}`);
     }
 
@@ -121,9 +133,15 @@ export function getConsecutiveFailures() {
  *
  * @param {() => string|null} getToken - Supplies the current session token
  * @param {number} intervalMs - Ping interval, defaults to one hour
+ * @param {object} [options]
+ * @param {(token: string) => void} [options.onUnauthorized] - See pingOnce
  * @returns {() => void} - Stop function
  */
-export function startSessionKeepAlive(getToken, intervalMs = KEEP_ALIVE_INTERVAL_MS) {
+export function startSessionKeepAlive(
+  getToken,
+  intervalMs = KEEP_ALIVE_INTERVAL_MS,
+  { onUnauthorized } = {}
+) {
   stopSessionKeepAlive();
 
   console.log(`💓 Session keep-alive started (every ${Math.round(intervalMs / 60000)} min)`);
@@ -138,7 +156,13 @@ export function startSessionKeepAlive(getToken, intervalMs = KEEP_ALIVE_INTERVAL
     }
 
     inFlight = true;
-    pingOnce(getToken).finally(() => {
+    pingOnce(getToken, {
+      onUnauthorized: token => {
+        // A ping from a stopped run must not log out the session that
+        // replaced it.
+        if (generation === myGeneration) onUnauthorized?.(token);
+      },
+    }).finally(() => {
       // A ping outliving its own start/stop cycle must not clear the guard
       // belonging to whichever run is current now.
       if (generation === myGeneration) {

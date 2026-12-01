@@ -1,7 +1,12 @@
 import { xmlrpcCall } from './api/xmlrpc.js';
 import { APP_VERSION } from '../utils/constants.js';
 import { logSensitiveData } from '../utils/securityUtils.js';
-import { persistAuthData, persistUserData } from '../utils/authStorage.js';
+import { persistAuthData, persistSessionLifetime, persistUserData } from '../utils/authStorage.js';
+import {
+  clearStoredToken,
+  getStoredToken,
+  initSecureTokenStore,
+} from '../utils/secureTokenStore.js';
 
 /**
  * Authentication service for OpenSubtitles XML-RPC API
@@ -11,6 +16,8 @@ class AuthService {
     this.token = null;
     this.userData = null;
     this.isAuthenticated = false;
+    // `session_lifetime` (seconds) from the last remembered LogIn, else null.
+    this.sessionLifetime = null;
     this.userAgent = `OpenSubtitles Uploader PRO v${APP_VERSION}`;
   }
 
@@ -19,9 +26,14 @@ class AuthService {
    * @param {string} username - Username (empty string for anonymous)
    * @param {string} password - Password (empty string for anonymous)
    * @param {string} language - ISO 639-1 language code (default: 'en')
+   * @param {object} [options]
+   * @param {boolean} [options.remember=false] - "Keep me logged in": asks the
+   *   server for a 30-day sliding session (instead of 24 hours) and keeps the
+   *   token in the system keychain across restarts. Unticked, the token is held
+   *   for this run only.
    * @returns {Promise<Object>} Login response with token and user data
    */
-  async login(username = '', password = '', language = 'en') {
+  async login(username = '', password = '', language = 'en', { remember = false } = {}) {
     try {
       console.log('🔐 Attempting login to OpenSubtitles...');
       console.log('🔐 Username:', username ? `"${username}"` : '(anonymous)');
@@ -29,8 +41,15 @@ class AuthService {
       console.log('🔐 Language:', language);
       console.log('🔐 User Agent:', this.userAgent);
 
-      // Prepare parameters for XML-RPC call
+      // Prepare parameters for XML-RPC call. The optional 5th struct is only
+      // sent when asked for; without it the server behaves as it always has.
+      // Anonymous logins have nothing worth remembering.
+      const rememberRequested = Boolean(remember && username);
       const params = [username || '', password || '', language || 'en', this.userAgent];
+      if (rememberRequested) {
+        params.push({ remember: 1 });
+      }
+      console.log('🔐 Keep me logged in:', rememberRequested);
 
       console.log(
         '🔐 XML-RPC params prepared:',
@@ -57,10 +76,24 @@ class AuthService {
         logSensitiveData('🔐 Token received', this.token, 'token');
         console.log('🔐 User data received:', this.userData);
 
+        // The server echoes the sliding window when it honoured `remember`.
+        const sessionLifetime = Number.parseInt(response.session_lifetime, 10);
+        this.sessionLifetime = Number.isFinite(sessionLifetime) ? sessionLifetime : null;
+        if (this.sessionLifetime) {
+          persistSessionLifetime(this.sessionLifetime);
+          console.log(
+            `🔐 Session remembered for ${Math.round(this.sessionLifetime / 86400)} days after last use`
+          );
+        }
+
         // Store for persistence. Never allowed to fail the login: the server
         // has already granted this session, so a storage problem costs the
-        // user a re-login next launch, not this one.
-        persistAuthData(this.token, this.userData, { rememberUsername: false });
+        // user a re-login next launch, not this one. Without "Keep me logged
+        // in" the token stays in memory and is gone after quit.
+        persistAuthData(this.token, this.userData, {
+          rememberUsername: false,
+          persist: rememberRequested,
+        });
 
         console.log('✅ Login successful');
         console.log('👤 User:', this.userData.UserNickName || 'Anonymous');
@@ -118,6 +151,7 @@ class AuthService {
         return {
           success: true,
           token: this.token,
+          sessionLifetime: this.sessionLifetime,
           userData: this.userData,
           isAnonymous: !username,
           message: `Login successful as ${this.userData.UserNickName || 'Anonymous'}`,
@@ -151,12 +185,12 @@ class AuthService {
    * @param {string} language - ISO 639-1 language code
    * @returns {Promise<Object>} Login response
    */
-  async loginWithHash(username, password, language = 'en') {
+  async loginWithHash(username, password, language = 'en', options = {}) {
     // Import crypto-js for MD5 hashing
     const CryptoJS = await import('crypto-js');
     const hashedPassword = CryptoJS.MD5(password).toString();
 
-    return this.login(username, hashedPassword, language);
+    return this.login(username, hashedPassword, language, options);
   }
 
   /**
@@ -303,29 +337,22 @@ class AuthService {
    */
   async restoreAuthFromStorage() {
     try {
-      const token = localStorage.getItem('opensubtitles_token');
+      await initSecureTokenStore();
+
+      const token = getStoredToken();
       const userData = localStorage.getItem('opensubtitles_user_data');
-      const loginTime = localStorage.getItem('opensubtitles_login_time');
 
-      if (token && userData && loginTime) {
-        // Check if token is not too old (30 days for persistent sessions)
-        const now = Date.now();
-        const loginTimestamp = parseInt(loginTime);
-        const tokenAge = now - loginTimestamp;
-        const maxAge = 30 * 24 * 60 * 60 * 1000; // 30 days
+      // No local age limit: the server owns the session lifetime (30 days
+      // sliding with "Keep me logged in", 24 hours without) and the caller
+      // confirms the token with GetUserInfo straight after this.
+      if (token && userData) {
+        this.token = token;
+        this.userData = JSON.parse(userData);
+        this.isAuthenticated = true;
 
-        if (tokenAge < maxAge) {
-          this.token = token;
-          this.userData = JSON.parse(userData);
-          this.isAuthenticated = true;
-
-          console.log('✅ Authentication restored from storage');
-          console.log('👤 User:', this.userData.UserNickName || 'Anonymous');
-          return true;
-        } else {
-          console.log('🕐 Stored token expired, clearing...');
-          await this.clearAuthData();
-        }
+        console.log('✅ Authentication restored from storage');
+        console.log('👤 User:', this.userData.UserNickName || 'Anonymous');
+        return true;
       }
     } catch (error) {
       console.error('❌ Failed to restore authentication:', error);
@@ -341,9 +368,10 @@ class AuthService {
     this.token = null;
     this.userData = null;
     this.isAuthenticated = false;
+    this.sessionLifetime = null;
 
-    // Clear localStorage
-    localStorage.removeItem('opensubtitles_token');
+    // Token: memory, system keychain and any plaintext copy.
+    await clearStoredToken();
     localStorage.removeItem('opensubtitles_user_data');
     localStorage.removeItem('opensubtitles_login_time');
 

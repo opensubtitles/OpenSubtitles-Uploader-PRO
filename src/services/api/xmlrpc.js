@@ -573,23 +573,20 @@ export class XmlRpcService {
   /**
    * Keep the current session alive via XML-RPC NoOperation.
    *
-   * The server treats our token as a PHPSESSID and answers with
-   * `Set-Cookie: PHPSESSID=<token>; Max-Age=21600`, so every call slides the
-   * six-hour expiry window forward. The API docs ask for one call per 15
-   * minutes of inactivity.
+   * Every authenticated call slides the server-side expiry forward: 30 days for
+   * a session opened with LogIn's `remember` option, 24 hours otherwise.
    *
-   * Note: NoOperation is NOT a session validity check. The server answers
-   * `200 OK` for any non-empty token - even one it has never issued - and only
-   * returns `406 No session` for an empty token. Never use this result to
-   * decide whether the user is still logged in; that is GetUserInfo's job.
+   * Since 2026-12-01 the server answers `401 Unauthorized` (inside an HTTP 200
+   * body) for a token that is unknown, expired, revoked, or presented by a
+   * different client. Before that it answered `200 OK` to any non-empty token,
+   * so only a 401 is meaningful here; `unauthorized` reports exactly that.
    *
    * @param {string} token - Session token to keep alive
-   * @returns {Promise<{status: string, acknowledged: boolean}>} - Server status.
-   *   `acknowledged` means the server answered 200 - NOT that the user is logged in.
+   * @returns {Promise<{status: string, acknowledged: boolean, unauthorized: boolean}>}
    */
   static async noOperation(token) {
     if (!token) {
-      return { status: '406 No session', acknowledged: false };
+      return { status: '406 No session', acknowledged: false, unauthorized: false };
     }
 
     const xmlRpcBody = `<?xml version="1.0"?>
@@ -620,7 +617,7 @@ export class XmlRpcService {
     const result = this.extractStructData(responseStruct);
     const status = result.status || 'Unknown';
 
-    return { status, acknowledged: status.includes('200') };
+    return { status, acknowledged: status.includes('200'), unauthorized: status.includes('401') };
   }
 
   /**
@@ -1506,19 +1503,33 @@ export class XmlRpcService {
    * @param {Array} params - Array of parameters
    * @returns {Promise<Object>} - Parsed XML-RPC response
    */
+  /**
+   * Encode one XML-RPC value. Strings and integers as before; a plain object
+   * becomes a <struct> (LogIn's optional 5th "options" parameter).
+   * @param {*} value
+   * @returns {string}
+   */
+  static serializeXmlRpcValue(value) {
+    if (typeof value === 'number' && Number.isInteger(value)) {
+      return `<value><int>${value}</int></value>`;
+    }
+    if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+      const members = Object.entries(value)
+        .map(
+          ([name, member]) =>
+            `<member><name>${this.escapeXmlContent(name)}</name>${this.serializeXmlRpcValue(member)}</member>`
+        )
+        .join('');
+      return `<value><struct>${members}</struct></value>`;
+    }
+    return `<value><string>${this.escapeXmlContent(String(value))}</string></value>`;
+  }
+
   static async xmlrpcCall(methodName, params) {
     try {
       // Build XML-RPC body
       const paramsXml = params
-        .map(param => {
-          if (typeof param === 'string') {
-            return `<param><value><string>${this.escapeXmlContent(param)}</string></value></param>`;
-          } else if (typeof param === 'number') {
-            return `<param><value><int>${param}</int></value></param>`;
-          } else {
-            return `<param><value><string>${this.escapeXmlContent(String(param))}</string></value></param>`;
-          }
-        })
+        .map(param => `<param>${this.serializeXmlRpcValue(param)}</param>`)
         .join('');
 
       const xmlRpcBody = `<?xml version="1.0"?>
