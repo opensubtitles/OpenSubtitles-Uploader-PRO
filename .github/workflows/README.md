@@ -146,7 +146,7 @@ After successful build, users can download:
 
 ### Updating Dependencies
 
-- **Node.js**: Update version in `actions/setup-node@v4`
+- **Node.js**: Update version in `actions/setup-node@v7`
 - **Rust**: Update toolchain in `dtolnay/rust-toolchain@stable`
 - **Tauri Action**: Update version in `tauri-apps/tauri-action@v0`
 
