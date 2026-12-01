@@ -1,8 +1,63 @@
 {
-  "generated_at": "2026-11-26T13:03:08.011Z",
+  "generated_at": "2026-12-01T07:01:50.522Z",
   "generator": "OpenSubtitles Uploader PRO Build System",
   "total_releases": 15,
   "releases": [
+    {
+      "version": "v1.11.0",
+      "name": "v1.11.0",
+      "published_at": "2026-11-26T13:06:59Z",
+      "body": "Version 1.11.0 - Better upload limits, persistent sessions, and smarter duplicate detection\n\n## What's New\n\n### 🎯 Partial Batch Upload Support\n- **No more complete upload blocks!** When you hit your upload limit (50/50 or 200/200), the app now uploads what fits instead of blocking everything\n- Shows clear warning: \"Will upload X now, Y will be skipped (upload limit)\"\n- Button displays: \"UPLOAD X NOW\" with \"X/Y\" badge\n- Remaining subtitles are clearly indicated\n\n### 🔐 Extended Session Persistence\n- Sessions now last **30 days** instead of 24 hours\n- No more daily password entry - matches browser session behavior\n- Login dialog shows: \"Your session will be remembered for 30 days\"\n\n### 🔍 Smarter Duplicate Detection\n- **Series-wide fallback warning:** When episode-specific IMDb ID cannot be resolved, the app now warns you\n- Shows `🟡 N on OS (series-wide)` instead of falsely claiming `🟢 0 on OS — new language`\n- Tooltip explains data quality: \"Could not resolve episode-specific IMDb ID...\"\n- Prevents accidental duplicate uploads and admin flags\n\n## Bug Fixes\n- Fixed session expiration being too aggressive (24h → 30 days)\n- Fixed misleading \"new language\" indicator for TV episodes when using series-level fallback\n\n## Technical Details\n- Modified `uploadLimitPolicy.js` to support partial batch semantics\n- Extended `authService.js` session max age to 30 days\n- Added `isSeriesLevelFallback()` helper to track IMDb resolution quality\n- Updated `useOsDuplicateCount` hook to pass fallback flag through to UI\n- Enhanced `MatchedPairs.jsx` UI to show different badges for series-level vs episode-specific data",
+      "html_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/tag/v1.11.0",
+      "prerelease": false,
+      "assets": [
+        {
+          "name": "latest.json",
+          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.11.0/latest.json",
+          "size": 5050
+        },
+        {
+          "name": "OpenSubtitles.Uploader.PRO.app.tar.gz",
+          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.11.0/OpenSubtitles.Uploader.PRO.app.tar.gz",
+          "size": 31751597
+        },
+        {
+          "name": "OpenSubtitles.Uploader.PRO.app.tar.gz.sig",
+          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.11.0/OpenSubtitles.Uploader.PRO.app.tar.gz.sig",
+          "size": 452
+        },
+        {
+          "name": "OpenSubtitles.Uploader.PRO_1.11.0_amd64.AppImage",
+          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.11.0/OpenSubtitles.Uploader.PRO_1.11.0_amd64.AppImage",
+          "size": 93776376
+        },
+        {
+          "name": "OpenSubtitles.Uploader.PRO_1.11.0_amd64.AppImage.sig",
+          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.11.0/OpenSubtitles.Uploader.PRO_1.11.0_amd64.AppImage.sig",
+          "size": 464
+        },
+        {
+          "name": "OpenSubtitles.Uploader.PRO_1.11.0_amd64.deb",
+          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.11.0/OpenSubtitles.Uploader.PRO_1.11.0_amd64.deb",
+          "size": 16088514
+        },
+        {
+          "name": "OpenSubtitles.Uploader.PRO_1.11.0_universal.dmg",
+          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.11.0/OpenSubtitles.Uploader.PRO_1.11.0_universal.dmg",
+          "size": 31423763
+        },
+        {
+          "name": "OpenSubtitles.Uploader.PRO_1.11.0_x64-setup.exe",
+          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.11.0/OpenSubtitles.Uploader.PRO_1.11.0_x64-setup.exe",
+          "size": 13380733
+        },
+        {
+          "name": "OpenSubtitles.Uploader.PRO_1.11.0_x64-setup.exe.sig",
+          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.11.0/OpenSubtitles.Uploader.PRO_1.11.0_x64-setup.exe.sig",
+          "size": 464
+        }
+      ]
+    },
     {
       "version": "v1.10.3",
       "name": "v1.10.3",
@@ -670,41 +725,6 @@
           "name": "OpenSubtitles.Uploader.PRO_1.8.18_x64-setup.exe",
           "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.8.18/OpenSubtitles.Uploader.PRO_1.8.18_x64-setup.exe",
           "size": 13086510
-        }
-      ]
-    },
-    {
-      "version": "v1.8.17",
-      "name": "v1.8.17",
-      "published_at": "2026-07-14T14:43:24Z",
-      "body": "Version 1.8.17 - Episode series title fallback fix",
-      "html_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/tag/v1.8.17",
-      "prerelease": false,
-      "assets": [
-        {
-          "name": "latest.json",
-          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.8.17/latest.json",
-          "size": 1166
-        },
-        {
-          "name": "OpenSubtitles.Uploader.PRO_1.8.17_amd64.AppImage",
-          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.8.17/OpenSubtitles.Uploader.PRO_1.8.17_amd64.AppImage",
-          "size": 100672704
-        },
-        {
-          "name": "OpenSubtitles.Uploader.PRO_1.8.17_amd64.deb",
-          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.8.17/OpenSubtitles.Uploader.PRO_1.8.17_amd64.deb",
-          "size": 15327518
-        },
-        {
-          "name": "OpenSubtitles.Uploader.PRO_1.8.17_universal.dmg",
-          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.8.17/OpenSubtitles.Uploader.PRO_1.8.17_universal.dmg",
-          "size": 30060732
-        },
-        {
-          "name": "OpenSubtitles.Uploader.PRO_1.8.17_x64-setup.exe",
-          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.8.17/OpenSubtitles.Uploader.PRO_1.8.17_x64-setup.exe",
-          "size": 13099573
         }
       ]
     }
