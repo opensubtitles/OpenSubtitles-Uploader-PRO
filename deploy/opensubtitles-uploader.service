@@ -1,0 +1,29 @@
+# systemd unit for the OpenSubtitles Uploader PRO web build
+# (https://uploader.opensubtitles.org). Install: see docs/DEPLOYMENT.md
+#
+# Serves the prebuilt dist/ with `vite preview`. scripts/build/deploy.sh
+# rebuilds dist/ and runs `systemctl restart opensubtitles-uploader`;
+# nothing else should start or kill this server.
+
+[Unit]
+Description=OpenSubtitles Uploader PRO (vite preview on :4173)
+After=network-online.target
+Wants=network-online.target
+# Never give up restarting
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+WorkingDirectory=/home/opensubtitles-uploader-pro
+Environment=NODE_ENV=production
+# npm must be on systemd's default PATH (/usr/local/bin:/usr/bin:...).
+# With nvm or a custom Node install, set the absolute path to npm here.
+ExecStart=/usr/bin/env npm run preview -- --host 0.0.0.0 --port 4173 --strictPort
+Restart=always
+RestartSec=3
+# Stop npm and its vite child together
+KillMode=control-group
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target

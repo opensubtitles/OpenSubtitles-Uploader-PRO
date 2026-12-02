@@ -9,7 +9,7 @@ Build-related scripts and configurations:
 - `build-version.js` - Build version tracking utility
 - `build-version.json` - Build version configuration
 - `update-version.js` - Version synchronization across files
-- `deploy.sh` - Production deployment script
+- `deploy.sh` - Web deployment (systemd), see `docs/DEPLOYMENT.md`
 - `setup.sh` - Development environment setup script
 
 ### `/utils/`

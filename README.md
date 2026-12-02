@@ -301,6 +301,12 @@ git tag v1.5.4
 git push origin v1.5.4
 ```
 
+### Web Deployment
+
+The web build at uploader.opensubtitles.org runs as a systemd service and is
+deployed with `scripts/build/deploy.sh`. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+
 ## 🧪 Testing
 
 Comprehensive test suite with 42+ test cases covering:
