@@ -90,7 +90,17 @@ import {
   detectVideoFileInfo,
   formatFileSize,
   getBestMovieDetectionName,
+  groupUnidentifiedVideos,
+  isSeriesKind,
+  planSeriesPropagation,
 } from '../utils/fileUtils.js';
+import { OfflineGuessItService } from '../services/offlineGuessItService.js';
+import { GuessItService } from '../services/guessItService.js';
+import {
+  extractImdbId,
+  lookupImdbId,
+  resolveEpisodeSeries,
+} from '../services/imdbLookup.js';
 import { DropZone } from './DropZone.jsx';
 import { FileList } from './FileList/FileList.jsx';
 import { MatchedPairs } from './MatchedPairs.jsx';
@@ -100,6 +110,8 @@ import { StatsPanel } from './StatsPanel.jsx';
 import { SubtitlePreview } from './SubtitlePreview.jsx';
 import { LinkSanitizePreview } from './LinkSanitizePreview.jsx';
 import { UploadButton } from './UploadButton.jsx';
+import { SeriesPickNotice } from './SeriesPickNotice.jsx';
+import { BulkIdentifyPanel } from './BulkIdentifyPanel.jsx';
 import { ApiHealthCheck } from './ApiHealthCheck.jsx';
 import { ConfigOverlay } from './ConfigOverlay.jsx';
 import { HelpOverlay } from './HelpOverlay.jsx';
@@ -407,7 +419,12 @@ function SubtitleUploaderInner() {
     clearAllState,
     fetchFeaturesByImdbId,
     setMovieGuess,
+    rememberSeriesPick,
+    forgetSeriesPick,
   } = useMovieGuess(addDebugInfo, setGuessItDataForFile);
+
+  // Notice after one pick was applied to several videos (Undo / offer)
+  const [seriesNotice, setSeriesNotice] = useState(null);
 
   const {
     userInfo,
@@ -1086,6 +1103,60 @@ function SubtitleUploaderInner() {
     ]
   );
 
+  // GuessIt result for a path; computed on the spot when the background
+  // GuessIt pass has not finished for it yet.
+  const getGuessItFor = async path => {
+    const data = guessItData[path];
+    if (data && typeof data === 'object') return data;
+    const name = path.split('/').pop();
+    try {
+      return await OfflineGuessItService.enhancedGuess(name);
+    } catch {
+      // WASM not loaded yet: use the GuessIt API instead
+    }
+    try {
+      return await GuessItService.guessFileMetadataWithRetry(name, addDebugInfo);
+    } catch (error) {
+      addDebugInfo(`GuessIt unavailable for ${name}: ${error.message}`);
+      return null;
+    }
+  };
+
+  // Apply a series picked for one episode to the rest of the show:
+  // unidentified episodes get it now, episodes detected later get it via the
+  // remembered pick, and episodes matched automatically to something else
+  // are offered (not overwritten). Each episode keeps its own season and
+  // episode from its filename.
+  const propagateSeriesPick = async (sourcePath, seriesGuess) => {
+    const sourceGuessIt = await getGuessItFor(sourcePath);
+    if (!sourceGuessIt) return;
+
+    rememberSeriesPick(sourceGuessIt, seriesGuess);
+
+    const { apply, offer } = planSeriesPropagation({
+      sourcePath,
+      seriesGuess,
+      movieGuesses,
+      guessItData: { ...guessItData, [sourcePath]: sourceGuessIt },
+    });
+
+    const previous = {};
+    apply.forEach(path => {
+      previous[path] = movieGuesses[path];
+      setMovieGuess(path, { ...seriesGuess });
+    });
+
+    if (apply.length > 0) {
+      addDebugInfo(`Applied ${seriesGuess.title} to ${apply.length} other episode file(s)`);
+    }
+    if (offer.length > 0) {
+      addDebugInfo(`${offer.length} other episode(s) matched to a different title; asking user`);
+    }
+    if (apply.length > 0 || offer.length > 0) {
+      setSeriesNotice({ guess: seriesGuess, applied: apply, previous, offer, bulk: false });
+    }
+  };
+
   // Handle movie change when user selects a different movie
   const handleMovieChange = async (videoPath, newMovieGuess) => {
     try {
@@ -1095,6 +1166,23 @@ function SubtitleUploaderInner() {
 
       // Update the movie guess immediately (setTimeout removed - debug mode issues fixed)
       setMovieGuess(videoPath, newMovieGuess);
+
+      // The rest of the show needs the series. A picked episode is resolved
+      // to its series first; the picked file itself keeps the episode.
+      let seriesGuess = null;
+      if (isSeriesKind(newMovieGuess.kind) && newMovieGuess.kind !== 'episode') {
+        seriesGuess = { ...newMovieGuess };
+      } else if (newMovieGuess.kind === 'episode' && newMovieGuess.imdbid) {
+        const parent = await resolveEpisodeSeries(newMovieGuess.imdbid);
+        if (parent) {
+          addDebugInfo(`Episode belongs to ${parent.title} (${parent.imdbid})`);
+          seriesGuess = { ...parent, reason: 'User selected' };
+          fetchFeaturesByImdbId(parent.imdbid);
+        }
+      }
+      if (seriesGuess) {
+        await propagateSeriesPick(videoPath, seriesGuess);
+      }
 
       // Fetch new features data for the new IMDb ID
       if (newMovieGuess.imdbid) {
@@ -1106,6 +1194,78 @@ function SubtitleUploaderInner() {
       addDebugInfo(`Error updating movie: ${error.message}`);
       throw error;
     }
+  };
+
+  // Undo the propagation of the last pick (the picked file itself keeps it)
+  const handleUndoSeriesNotice = () => {
+    if (!seriesNotice) return;
+    Object.entries(seriesNotice.previous).forEach(([path, prev]) => {
+      // A lookup still running when the pick landed was discarded; show the
+      // file as unmatched so the user can search it again.
+      setMovieGuess(path, !prev || prev === 'guessing' ? 'no-match' : prev);
+    });
+    forgetSeriesPick(seriesNotice.guess.imdbid);
+    addDebugInfo(`Undid ${seriesNotice.guess.title} on ${seriesNotice.applied.length} file(s)`);
+    setSeriesNotice(null);
+  };
+
+  // Accept the offer to overwrite automatic matches of the same show
+  const handleApplySeriesOffer = () => {
+    if (!seriesNotice) return;
+    const previous = { ...seriesNotice.previous };
+    seriesNotice.offer.forEach(path => {
+      previous[path] = movieGuesses[path];
+      setMovieGuess(path, { ...seriesNotice.guess });
+    });
+    addDebugInfo(
+      `Applied ${seriesNotice.guess.title} to ${seriesNotice.offer.length} auto-matched episode(s)`
+    );
+    setSeriesNotice({
+      ...seriesNotice,
+      applied: [...seriesNotice.applied, ...seriesNotice.offer],
+      previous,
+      offer: [],
+    });
+  };
+
+  const dismissSeriesNotice = useCallback(() => setSeriesNotice(null), []);
+
+  // Bulk panel: one IMDb ID for a whole group of unidentified videos
+  const handleBulkIdentify = async (group, input) => {
+    const imdbId = extractImdbId(input);
+    if (!imdbId) throw new Error('Enter an IMDb ID (tt1234567) or an IMDb title URL.');
+
+    const result = await lookupImdbId(imdbId);
+    if (!result) throw new Error(`No title found for ${imdbId}.`);
+
+    let guess = {
+      imdbid: result.id,
+      title: result.name,
+      year: result.year,
+      kind: result.kind,
+      reason: 'User selected',
+    };
+
+    // Episodes of a show need the series, even if an episode ID was entered
+    if (group.isSeries && guess.kind === 'episode') {
+      const parent = await resolveEpisodeSeries(guess.imdbid);
+      if (parent) guess = { ...parent, reason: 'User selected' };
+    }
+
+    const previous = {};
+    group.paths.forEach(path => {
+      previous[path] = movieGuesses[path];
+      setMovieGuess(path, { ...guess });
+    });
+
+    if (group.isSeries && isSeriesKind(guess.kind) && guess.kind !== 'episode') {
+      const guessit = await getGuessItFor(group.paths[0]);
+      if (guessit) rememberSeriesPick(guessit, guess);
+    }
+
+    addDebugInfo(`Bulk-identified ${group.paths.length} file(s) as ${guess.title} (${guess.imdbid})`);
+    setSeriesNotice({ guess, applied: group.paths, previous, offer: [], bulk: true });
+    fetchFeaturesByImdbId(guess.imdbid);
   };
 
   // Handle file selection from button
@@ -1548,6 +1708,7 @@ function SubtitleUploaderInner() {
 
       // Clear all hook state completely (this will reset everything)
       clearAllState(); // Movie guesses, features, processing state
+      setSeriesNotice(null);
       clearAllGuessItState(); // GuessIt data and processing state
       clearAllLanguageState(); // Language detection processing state
       clearSubtitleLanguages(); // Subtitle language selections
@@ -2028,6 +2189,27 @@ function SubtitleUploaderInner() {
   // Extract GuessIt data from movie guesses when they become available
   useEffect(() => {
     Object.entries(movieGuesses).forEach(([filePath, movieData]) => {
+      // Unidentified videos need GuessIt too: it is what groups episodes of
+      // the same show, so one pick (or one bulk IMDb ID) can cover them all.
+      if (movieData === 'no-match' || movieData === 'error') {
+        const status = getGuessItProcessingStatus(filePath);
+        const videoFile = files.find(f => f.fullPath === filePath && f.isVideo);
+        // guessItData holds a status string ('processing', 'no-data', 'error')
+        // once a run started; only start one for files with nothing yet.
+        if (
+          videoFile &&
+          !guessItData[filePath] &&
+          !status.isComplete &&
+          !status.isProcessing &&
+          !status.hasFailed
+        ) {
+          processGuessIt(videoFile, movieGuesses).catch(error => {
+            addDebugInfo(`GuessIt for unidentified ${videoFile.name} failed: ${error.message}`);
+          });
+        }
+        return;
+      }
+
       // Check if this is a valid movie data object
       if (
         movieData &&
@@ -2066,6 +2248,7 @@ function SubtitleUploaderInner() {
     });
   }, [
     movieGuesses,
+    guessItData,
     extractGuessItFromMovieData,
     getGuessItProcessingStatus,
     processGuessIt,
@@ -2195,6 +2378,7 @@ function SubtitleUploaderInner() {
 
     // Clear all hook state completely (same as file drop)
     clearAllState(); // Movie guesses, features, processing state - THIS CLEARS IMDB IDs!
+    setSeriesNotice(null);
     clearAllGuessItState(); // GuessIt data and processing state
     clearAllLanguageState(); // Language detection processing state
     clearSubtitleLanguages(); // Subtitle language selections
@@ -2806,6 +2990,30 @@ function SubtitleUploaderInner() {
             isDark={isDark}
           />
         )}
+
+        {/* One IMDb ID per show for videos detection could not identify */}
+        {hasUploadableContent && (
+          <BulkIdentifyPanel
+            groups={groupUnidentifiedVideos(
+              pairedFiles
+                .filter(pair => pair.video && pair.subtitles.length > 0)
+                .map(pair => pair.video.fullPath),
+              movieGuesses,
+              guessItData
+            )}
+            onApply={handleBulkIdentify}
+            colors={colors}
+            isDark={isDark}
+          />
+        )}
+
+        <SeriesPickNotice
+          notice={seriesNotice}
+          onUndo={handleUndoSeriesNotice}
+          onApplyOffer={handleApplySeriesOffer}
+          onDismiss={dismissSeriesNotice}
+          colors={colors}
+        />
 
         {/* Upload Button - Only show for logged in users */}
         {hasUploadableContent && isAuthenticated && (

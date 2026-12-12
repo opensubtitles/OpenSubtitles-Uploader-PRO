@@ -417,6 +417,25 @@ export class XmlRpcService {
                     }
                   }
 
+                  // GetIMDBSuggest candidates, keyed by IMDb ID. Kept so the
+                  // client can recover a TV series when BestGuess is missing or
+                  // picked a movie (see pickSeriesFromSuggestions).
+                  const suggestMember = Array.from(
+                    filenameStruct.querySelectorAll(':scope > member')
+                  ).find(member => member.querySelector('name')?.textContent === 'GetIMDBSuggest');
+                  const suggestStruct = suggestMember?.querySelector('value struct');
+                  if (suggestStruct) {
+                    const suggestData = this.extractStructData(suggestStruct);
+                    movieData.imdb_suggestions = Object.values(suggestData)
+                      .filter(s => s && typeof s === 'object' && s.IDMovieIMDB)
+                      .map(s => ({
+                        imdbid: String(s.IDMovieIMDB),
+                        title: s.MovieName,
+                        year: s.MovieYear,
+                        kind: s.MovieKind,
+                      }));
+                  }
+
                   // Extract GuessIt data if available
                   const guessItMember = Array.from(filenameStruct.querySelectorAll('member')).find(
                     member => member.querySelector('name')?.textContent === 'GuessIt'

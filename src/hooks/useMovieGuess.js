@@ -3,7 +3,17 @@ import { XmlRpcService } from '../services/api/xmlrpc.js';
 import { OpenSubtitlesApiService } from '../services/api/openSubtitlesApi.js';
 import { MovieHashService } from '../services/movieHash.js';
 import { OfflineGuessItService } from '../services/offlineGuessItService.js';
-import { detectVideoFileInfo, getBestMovieDetectionName } from '../utils/fileUtils.js';
+import {
+  detectVideoFileInfo,
+  findSeriesOverride,
+  getBestMovieDetectionName,
+  isSeriesKind,
+  pickSeriesFromSuggestions,
+  stripYearFromFilename,
+} from '../utils/fileUtils.js';
+
+const isUserPick = state =>
+  Boolean(state && typeof state === 'object' && state.reason === 'User selected');
 
 /**
  * Custom hook for movie guessing and hash calculation
@@ -17,6 +27,26 @@ export const useMovieGuess = (addDebugInfo, setGuessItDataForFile) => {
   const processingFiles = useRef(new Set());
   const failedFiles = useRef(new Set());
 
+  // Series the user picked by hand, keyed by the GuessIt result of the file
+  // they picked it for. A video of the same show that is detected later
+  // (still loading at pick time, or dropped in afterwards) takes the pick
+  // instead of asking the server again.
+  const seriesOverrides = useRef([]);
+
+  const rememberSeriesPick = useCallback((guessit, guess) => {
+    if (!guessit || typeof guessit !== "object" || !guess?.imdbid) return;
+    seriesOverrides.current = [
+      ...seriesOverrides.current.filter(entry => entry.guess.imdbid !== guess.imdbid),
+      { guessit, guess },
+    ];
+  }, []);
+
+  const forgetSeriesPick = useCallback(imdbid => {
+    seriesOverrides.current = seriesOverrides.current.filter(
+      entry => entry.guess.imdbid !== imdbid
+    );
+  }, []);
+
   // Manually set a movie guess (for user selections)
   const setMovieGuess = useCallback((videoPath, movieGuess) => {
     setMovieGuesses(prev => ({
@@ -24,6 +54,12 @@ export const useMovieGuess = (addDebugInfo, setGuessItDataForFile) => {
       [videoPath]: movieGuess,
     }));
   }, []);
+
+  // Mirror of movieGuesses for async code that must see the latest value
+  const movieGuessesRef = useRef(movieGuesses);
+  useEffect(() => {
+    movieGuessesRef.current = movieGuesses;
+  }, [movieGuesses]);
 
   // Calculate movie hash for a file
   const calculateHash = useCallback(
@@ -242,6 +278,65 @@ export const useMovieGuess = (addDebugInfo, setGuessItDataForFile) => {
     [addDebugInfo, setGuessItDataForFile]
   );
 
+  // Recover the TV series for an episode filename that got no BestGuess.
+  // 1) Look in the first response's IMDb suggestions.
+  // 2) Retry with the year stripped (the year filter is what emptied them),
+  //    ignoring a movie BestGuess and taking the matching series instead.
+  const resolveSeriesFallback = useCallback(
+    async (fileName, firstGuess) => {
+      const guessit = firstGuess?.guessit;
+      if (!guessit || guessit.type !== 'episode') return null;
+
+      let pick = pickSeriesFromSuggestions(firstGuess.imdb_suggestions, guessit);
+
+      if (!pick) {
+        const stripped = stripYearFromFilename(fileName, guessit.year);
+        if (stripped) {
+          addDebugInfo(`Episode guess empty, retrying without year: "${stripped}"`);
+          try {
+            const retry = await XmlRpcService.guessMovieFromStringWithRetry(stripped, addDebugInfo);
+            const candidates = [
+              ...(retry?.imdbid
+                ? [{ imdbid: retry.imdbid, title: retry.title, year: retry.year, kind: retry.kind }]
+                : []),
+              ...(retry?.imdb_suggestions || []),
+            ];
+            pick = pickSeriesFromSuggestions(candidates, guessit);
+          } catch (error) {
+            addDebugInfo(`Year-stripped retry failed for ${fileName}: ${error.message}`);
+          }
+        }
+      }
+
+      if (!pick) return null;
+
+      addDebugInfo(`📺 Series recovered from IMDb suggestions: ${pick.title} (${pick.year})`);
+      return {
+        imdbid: pick.imdbid,
+        title: pick.title,
+        year: pick.year,
+        kind: 'tv series',
+        reason: 'Series matched from IMDb suggestions',
+        guessit,
+      };
+    },
+    [addDebugInfo]
+  );
+
+  // Give a video the series the user picked earlier for the same show.
+  // Returns true when a remembered pick applied.
+  const applySeriesOverride = useCallback(
+    (filePath, fileName, guessit) => {
+      const override = findSeriesOverride(seriesOverrides.current, guessit);
+      if (!override) return false;
+      addDebugInfo(`📺 Using series picked earlier for ${fileName}: ${override.title}`);
+      setMovieGuesses(prev => ({ ...prev, [filePath]: { ...override } }));
+      if (override.imdbid) setTimeout(() => fetchFeaturesByImdbId(override.imdbid), 0);
+      return true;
+    },
+    [addDebugInfo, fetchFeaturesByImdbId]
+  );
+
   // Guess movie from filename with state tracking and deduplication
   const guessMovie = useCallback(
     async videoFile => {
@@ -295,13 +390,24 @@ export const useMovieGuess = (addDebugInfo, setGuessItDataForFile) => {
         return;
       }
 
+      // A show the user already identified by hand: reuse that pick.
+      // Offline GuessIt answers without a server call when WASM is loaded;
+      // otherwise the GuessIt data in the XML-RPC response is checked below.
+      if (seriesOverrides.current.length > 0) {
+        try {
+          const guessit = await OfflineGuessItService.enhancedGuess(videoFile.name);
+          if (applySeriesOverride(filePath, videoFile.name, guessit)) return;
+        } catch {
+          // WASM not ready yet; checked again after the XML-RPC call
+        }
+      }
+
       processingFiles.current.add(filePath);
 
       try {
-        setMovieGuesses(prev => ({
-          ...prev,
-          [filePath]: 'guessing',
-        }));
+        setMovieGuesses(prev =>
+          isUserPick(prev[filePath]) ? prev : { ...prev, [filePath]: 'guessing' }
+        );
 
         // First attempt: try with the actual filename
         let movieGuess = await XmlRpcService.guessMovieFromStringWithRetry(
@@ -309,12 +415,37 @@ export const useMovieGuess = (addDebugInfo, setGuessItDataForFile) => {
           addDebugInfo
         );
 
+        if (applySeriesOverride(filePath, videoFile.name, movieGuess?.guessit)) return;
+
         // Check if we got a valid movie guess (not just an empty response)
-        const isValidMovieGuess =
+        let isValidMovieGuess =
           movieGuess &&
           movieGuess.title &&
           movieGuess.title !== 'undefined' &&
           movieGuess.title.trim() !== '';
+
+        // A filename GuessIt reads as an episode cannot be a movie. BestGuess
+        // still returns one when a movie shares the show title ("Taxi
+        // Driver" 1976 vs the 2021 series); treat that as no match so the
+        // series is looked up in the suggestions instead.
+        const isEpisodeFile = movieGuess?.guessit?.type === 'episode';
+        if (isValidMovieGuess && isEpisodeFile && !isSeriesKind(movieGuess.kind)) {
+          addDebugInfo(
+            `Episode filename matched ${movieGuess.kind || 'a title'} "${movieGuess.title}" (${movieGuess.year}); looking for the series instead`
+          );
+          isValidMovieGuess = false;
+        }
+
+        // Episode fallback: no BestGuess for an episode filename usually means
+        // a season-air year in the name filtered out the series. Recover the
+        // series from the IMDb suggestions before trying the directory name.
+        if (!isValidMovieGuess) {
+          const seriesGuess = await resolveSeriesFallback(videoFile.name, movieGuess);
+          if (seriesGuess) {
+            movieGuess = seriesGuess;
+            isValidMovieGuess = true;
+          }
+        }
 
         // Fallback attempt: if no match found OR invalid response, try with directory name
         if (!isValidMovieGuess) {
@@ -339,21 +470,37 @@ export const useMovieGuess = (addDebugInfo, setGuessItDataForFile) => {
         }
 
         // Final validation - check if we have a valid result
-        const finalValidMovieGuess =
+        let finalValidMovieGuess =
           movieGuess &&
           movieGuess.title &&
           movieGuess.title !== 'undefined' &&
           movieGuess.title.trim() !== '';
+
+        // Same rule for the directory-name fallback: never a movie for an episode
+        if (finalValidMovieGuess && isEpisodeFile && !isSeriesKind(movieGuess.kind)) {
+          addDebugInfo(
+            `Rejected ${movieGuess.kind || 'title'} "${movieGuess.title}" for episode file ${videoFile.name}`
+          );
+          finalValidMovieGuess = false;
+        }
 
         // Add subtitle detection reason if this file has one
         if (finalValidMovieGuess && videoFile.detectionReason === 'parent-directory') {
           movieGuess.reason = `Subtitle parent directory: ${videoFile.name.replace(/\.[^/.]+$/, '')}`;
         }
 
-        setMovieGuesses(prev => ({
-          ...prev,
-          [filePath]: finalValidMovieGuess ? movieGuess : 'no-match',
-        }));
+        // The user may have picked a movie for this file (directly, or via a
+        // sibling episode) while the server lookup was running; keep it.
+        const pickedWhileGuessing = isUserPick(movieGuessesRef.current[filePath]);
+        setMovieGuesses(prev =>
+          isUserPick(prev[filePath])
+            ? prev
+            : { ...prev, [filePath]: finalValidMovieGuess ? movieGuess : 'no-match' }
+        );
+        if (pickedWhileGuessing) {
+          addDebugInfo(`Keeping the user pick for ${videoFile.name}; discarding server guess`);
+          return;
+        }
 
         if (finalValidMovieGuess) {
           addDebugInfo(`🎬 ${movieGuess.title} (${movieGuess.year})`);
@@ -377,10 +524,9 @@ export const useMovieGuess = (addDebugInfo, setGuessItDataForFile) => {
       } catch (error) {
         addDebugInfo(`Movie guess failed for ${videoFile.name}: ${error.message}`);
         failedFiles.current.add(filePath);
-        setMovieGuesses(prev => ({
-          ...prev,
-          [filePath]: 'error',
-        }));
+        setMovieGuesses(prev =>
+          isUserPick(prev[filePath]) ? prev : { ...prev, [filePath]: 'error' }
+        );
       } finally {
         processingFiles.current.delete(filePath);
       }
@@ -392,6 +538,8 @@ export const useMovieGuess = (addDebugInfo, setGuessItDataForFile) => {
       extractDirectoryName,
       getMovieKey,
       createEpisodeMovieData,
+      resolveSeriesFallback,
+      applySeriesOverride,
     ]
   );
 
@@ -500,6 +648,7 @@ export const useMovieGuess = (addDebugInfo, setGuessItDataForFile) => {
     setFeaturesLoading({});
     processingFiles.current.clear();
     failedFiles.current.clear();
+    seriesOverrides.current = [];
   }, []);
 
   // Get processing status
@@ -527,5 +676,7 @@ export const useMovieGuess = (addDebugInfo, setGuessItDataForFile) => {
     clearAllState,
     getProcessingStatus,
     setMovieGuess, // New function for manual movie setting
+    rememberSeriesPick,
+    forgetSeriesPick,
   };
 };

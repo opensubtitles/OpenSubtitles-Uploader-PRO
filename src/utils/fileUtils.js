@@ -218,6 +218,226 @@ export const buildXmlRpcEpisodeData = (movieData, guessItVideoData) => {
 };
 
 /**
+ * True for IMDb kinds that belong to a TV show: "tv series",
+ * "tv mini series" and "episode". Anything else (movie, tv movie, video,
+ * short) is a standalone title.
+ *
+ * @param {string} kind
+ * @returns {boolean}
+ */
+export const isSeriesKind = kind => /series|episode/i.test(String(kind || ''));
+
+const normalizeTitle = title =>
+  String(title || '')
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/&/g, 'and')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+
+/**
+ * Pick the TV series an episode filename belongs to from the XML-RPC
+ * GetIMDBSuggest candidates.
+ *
+ * GuessMovieFromString fails for episodes in two ways (forum report, Taxi
+ * Driver 2025.S03E03): a season-air year in the filename ("2025") filters out
+ * the series (started 2021) so no BestGuess comes back at all, and with the
+ * year stripped BestGuess prefers a same-titled movie over the series even
+ * though GuessIt says type=episode. The series is still in the suggestions.
+ *
+ * A candidate qualifies when it is a 'tv series', its title matches the
+ * GuessIt title, and it did not start after the year in the filename (that
+ * year is usually the season's air year, never earlier than the series).
+ *
+ * @param {Array<object>} suggestions - [{imdbid, title, year, kind}]
+ * @param {object} guessit - GuessIt result for the filename
+ * @returns {object|null} - the matching suggestion, or null
+ */
+export const pickSeriesFromSuggestions = (suggestions, guessit) => {
+  if (!Array.isArray(suggestions) || !guessit || guessit.type !== 'episode') return null;
+
+  const wantedTitle = normalizeTitle(guessit.title);
+  if (!wantedTitle) return null;
+
+  const fileYear = parseInt(guessit.year, 10);
+
+  return (
+    suggestions.find(candidate => {
+      if (!/series/i.test(candidate?.kind || '') || !candidate.imdbid) return false;
+      if (normalizeTitle(candidate.title) !== wantedTitle) return false;
+      const seriesYear = parseInt(candidate.year, 10);
+      return isNaN(fileYear) || isNaN(seriesYear) || seriesYear <= fileYear;
+    }) || null
+  );
+};
+
+/**
+ * Remove a standalone year token from a filename ("Show.2025.S03E03.mkv" ->
+ * "Show.S03E03.mkv"). Returns null when the year is absent, so callers can
+ * skip a pointless second lookup.
+ *
+ * @param {string} filename
+ * @param {string|number} year
+ * @returns {string|null}
+ */
+export const stripYearFromFilename = (filename, year) => {
+  if (!filename || !year || !/^\d{4}$/.test(String(year))) return null;
+  const pattern = new RegExp(`([._\\s-])[(\\[]?${year}[)\\]]?(?=[._\\s-])`);
+  if (!pattern.test(filename)) return null;
+  return filename.replace(pattern, '$1').replace(/([._\s-])\1+/g, '$1');
+};
+
+/**
+ * True when two GuessIt results describe episodes of the same show, so a
+ * series picked manually for one file can be applied to its siblings.
+ * Requires an episode type, a matching title, and a matching year when both
+ * filenames carry one.
+ *
+ * @param {object} a - GuessIt result
+ * @param {object} b - GuessIt result
+ * @returns {boolean}
+ */
+export const isSameSeriesGuess = (a, b) => {
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (a.type !== 'episode' || b.type !== 'episode') return false;
+  const titleA = normalizeTitle(a.title);
+  if (!titleA || titleA !== normalizeTitle(b.title)) return false;
+  if (a.year && b.year && String(a.year) !== String(b.year)) return false;
+  return true;
+};
+
+/**
+ * Canonical form of an IMDb ID for comparison: "tt0075314", "0075314" and
+ * 75314 all become "75314". Search results, XML-RPC and the features API
+ * each use a different one of these shapes.
+ *
+ * @param {string|number} imdbId
+ * @returns {string} - digits without prefix or leading zeros, '' when empty
+ */
+export const normalizeImdbId = imdbId =>
+  String(imdbId ?? '')
+    .trim()
+    .replace(/^tt/i, '')
+    .replace(/^0+/, '');
+
+/**
+ * The series IMDb ID an identified video points at. XML-RPC keeps the series
+ * in `imdbid` even for episodes; episode data built from GuessIt or the
+ * features API records it as `series_imdb_id` / `parent_imdb_id`.
+ *
+ * @param {object} guess - movieGuesses entry
+ * @returns {string} - normalized IMDb ID, '' when unknown
+ */
+export const seriesImdbIdOf = guess => {
+  if (!guess || typeof guess !== 'object') return '';
+  return normalizeImdbId(guess.series_imdb_id || guess.parent_imdb_id || guess.imdbid);
+};
+
+/**
+ * Decide which other videos a series picked for one episode should reach.
+ *
+ * - `apply`: same show (per GuessIt), not identified yet ('no-match',
+ *   'error' or still 'guessing'). Safe to fill in without asking.
+ * - `offer`: same show, identified automatically as something else. The
+ *   automatic match is probably wrong too, but it is the user's call, so the
+ *   caller asks before overwriting.
+ *
+ * Videos the user picked by hand are never touched.
+ *
+ * @param {object} params
+ * @param {string} params.sourcePath - the video the user picked for
+ * @param {object} params.seriesGuess - the picked series ({imdbid, ...})
+ * @param {object} params.movieGuesses - path -> guess or status string
+ * @param {object} params.guessItData - path -> GuessIt result
+ * @returns {{apply: string[], offer: string[]}}
+ */
+export const planSeriesPropagation = ({ sourcePath, seriesGuess, movieGuesses, guessItData }) => {
+  const result = { apply: [], offer: [] };
+  const sourceGuessIt = guessItData?.[sourcePath];
+  const pickedId = normalizeImdbId(seriesGuess?.imdbid);
+  if (!pickedId || !sourceGuessIt) return result;
+
+  Object.entries(movieGuesses || {}).forEach(([path, state]) => {
+    if (path === sourcePath) return;
+    if (!isSameSeriesGuess(sourceGuessIt, guessItData?.[path])) return;
+
+    if (state === 'no-match' || state === 'error' || state === 'guessing') {
+      result.apply.push(path);
+      return;
+    }
+
+    if (
+      state &&
+      typeof state === 'object' &&
+      state.reason !== 'User selected' &&
+      seriesImdbIdOf(state) !== pickedId
+    ) {
+      result.offer.push(path);
+    }
+  });
+
+  return result;
+};
+
+/**
+ * Find a remembered series pick that covers this GuessIt result.
+ *
+ * @param {Array<{guessit: object, guess: object}>} overrides
+ * @param {object} guessit
+ * @returns {object|null} - the remembered guess, or null
+ */
+export const findSeriesOverride = (overrides, guessit) => {
+  if (!Array.isArray(overrides) || !guessit) return null;
+  const hit = overrides.find(entry => isSameSeriesGuess(entry.guessit, guessit));
+  return hit ? hit.guess : null;
+};
+
+/**
+ * Group unidentified videos so one IMDb ID can be entered per group:
+ * episodes of the same show (per GuessIt) share a group, anything else gets
+ * a group of its own.
+ *
+ * @param {string[]} videoPaths
+ * @param {object} movieGuesses - path -> guess or status string
+ * @param {object} guessItData - path -> GuessIt result
+ * @returns {Array<{key: string, label: string, isSeries: boolean, paths: string[]}>}
+ */
+export const groupUnidentifiedVideos = (videoPaths, movieGuesses, guessItData) => {
+  const groups = [];
+
+  (videoPaths || []).forEach(path => {
+    const state = movieGuesses?.[path];
+    if (state !== 'no-match' && state !== 'error') return;
+
+    const guessit = guessItData?.[path];
+    const isEpisode =
+      guessit && typeof guessit === 'object' && guessit.type === 'episode' && guessit.title;
+
+    const existing = isEpisode
+      ? groups.find(group => group.isSeries && isSameSeriesGuess(group.guessit, guessit))
+      : null;
+
+    if (existing) {
+      existing.paths.push(path);
+      return;
+    }
+
+    groups.push({
+      key: path,
+      label: isEpisode
+        ? `${guessit.title}${guessit.year ? ` (${guessit.year})` : ''}`
+        : path.split('/').pop(),
+      isSeries: Boolean(isEpisode),
+      guessit: isEpisode ? guessit : null,
+      paths: [path],
+    });
+  });
+
+  return groups.map(({ guessit: _guessit, ...group }) => group);
+};
+
+/**
  * Check if a file is a video file based on extension
  */
 export const isVideoFile = fileOrName => {

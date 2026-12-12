@@ -242,23 +242,21 @@ export const MovieDisplay = ({
       return;
     }
 
-    // Clear enhanced episode data when movie data changes to non-episode
+    // Clear enhanced episode data when the user picked a movie. A picked TV
+    // show falls through to the season/episode mapping below, which is the
+    // same mapping getBestMovieData applies at upload time — without it the
+    // card showed the series while the upload went to the episode.
     if (
       movieData?.reason === 'User selected' &&
-      featuresData?.data?.[0]?.attributes?.feature_type !== 'Episode'
+      featuresData?.data?.[0]?.attributes?.feature_type !== 'Episode' &&
+      featuresData?.data?.[0]?.attributes?.feature_type !== 'Tvshow'
     ) {
       setEnhancedEpisodeData(null);
       return;
     }
 
-    // Only process if we have all the required data and it's a TV series (for auto-detected episodes)
-    if (
-      movieData &&
-      featuresData &&
-      guessItVideoData &&
-      typeof guessItVideoData === 'object' &&
-      movieData.reason !== 'User selected'
-    ) {
+    // Map a TV show plus the filename's season/episode to the episode
+    if (movieData && featuresData && guessItVideoData && typeof guessItVideoData === 'object') {
       // Check if this is a TV show with episode info
       if (
         featuresData?.data?.[0]?.attributes?.feature_type === 'Tvshow' &&
@@ -300,14 +298,19 @@ export const MovieDisplay = ({
       }
     }
 
+    // A user-picked show has no BestGuess episode data; drop any episode left
+    // over from a previous pick so the card does not show a stale episode.
+    if (movieData?.reason === 'User selected') {
+      setEnhancedEpisodeData(null);
+      return;
+    }
+
     // Features API has no row for this episode (common for gap episodes) —
     // fall back to the episode IMDb ID XML-RPC BestGuess already resolved.
-    if (movieData && movieData.reason !== 'User selected') {
-      const xmlRpcEpisode = buildXmlRpcEpisodeData(movieData, guessItVideoData);
-      if (xmlRpcEpisode) {
-        setEnhancedEpisodeData({ ...movieData, ...xmlRpcEpisode });
-      }
-    }
+    // Nothing maps to an episode (e.g. a movie restored by Undo): drop any
+    // episode left over from an earlier identification.
+    const xmlRpcEpisode = movieData ? buildXmlRpcEpisodeData(movieData, guessItVideoData) : null;
+    setEnhancedEpisodeData(xmlRpcEpisode ? { ...movieData, ...xmlRpcEpisode } : null);
   }, [movieGuesses, videoPath, featuresByImdbId, guessItData, fetchFeaturesByImdbId]);
 
   // Handle click outside for FPS dropdowns
