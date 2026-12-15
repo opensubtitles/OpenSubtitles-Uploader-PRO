@@ -1,8 +1,63 @@
 {
-  "generated_at": "2026-12-15T11:05:08.624Z",
+  "generated_at": "2026-12-15T12:48:24.707Z",
   "generator": "OpenSubtitles Uploader PRO Build System",
   "total_releases": 15,
   "releases": [
+    {
+      "version": "v1.13.2",
+      "name": "v1.13.2",
+      "published_at": "2026-12-15T11:06:28Z",
+      "body": "Version 1.13.2 - Cleaner frame rate picker\n\n**Improvements:**\n- The frame rate in each video's details is now the picker itself: click the underlined value to change it. A rate changed by hand is highlighted, and the frame count next to it follows the new rate\n- When the frame rate could not be read from the video, it shows \"not set\" instead of guessing\n- The video details line no longer squeezes values onto two lines\n\nIncludes everything from 1.13.1: set the frame rate by hand for any subtitle, with or without a video.",
+      "html_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/tag/v1.13.2",
+      "prerelease": false,
+      "assets": [
+        {
+          "name": "latest.json",
+          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.13.2/latest.json",
+          "size": 3904
+        },
+        {
+          "name": "OpenSubtitles.Uploader.PRO.app.tar.gz",
+          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.13.2/OpenSubtitles.Uploader.PRO.app.tar.gz",
+          "size": 31796522
+        },
+        {
+          "name": "OpenSubtitles.Uploader.PRO.app.tar.gz.sig",
+          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.13.2/OpenSubtitles.Uploader.PRO.app.tar.gz.sig",
+          "size": 452
+        },
+        {
+          "name": "OpenSubtitles.Uploader.PRO_1.13.2_amd64.AppImage",
+          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.13.2/OpenSubtitles.Uploader.PRO_1.13.2_amd64.AppImage",
+          "size": 93989368
+        },
+        {
+          "name": "OpenSubtitles.Uploader.PRO_1.13.2_amd64.AppImage.sig",
+          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.13.2/OpenSubtitles.Uploader.PRO_1.13.2_amd64.AppImage.sig",
+          "size": 464
+        },
+        {
+          "name": "OpenSubtitles.Uploader.PRO_1.13.2_amd64.deb",
+          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.13.2/OpenSubtitles.Uploader.PRO_1.13.2_amd64.deb",
+          "size": 16330202
+        },
+        {
+          "name": "OpenSubtitles.Uploader.PRO_1.13.2_universal.dmg",
+          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.13.2/OpenSubtitles.Uploader.PRO_1.13.2_universal.dmg",
+          "size": 31432669
+        },
+        {
+          "name": "OpenSubtitles.Uploader.PRO_1.13.2_x64-setup.exe",
+          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.13.2/OpenSubtitles.Uploader.PRO_1.13.2_x64-setup.exe",
+          "size": 13395354
+        },
+        {
+          "name": "OpenSubtitles.Uploader.PRO_1.13.2_x64-setup.exe.sig",
+          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.13.2/OpenSubtitles.Uploader.PRO_1.13.2_x64-setup.exe.sig",
+          "size": 464
+        }
+      ]
+    },
     {
       "version": "v1.13.1",
       "name": "v1.13.1",
@@ -11,6 +66,21 @@
       "html_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/tag/v1.13.1",
       "prerelease": false,
       "assets": [
+        {
+          "name": "latest.json",
+          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.13.1/latest.json",
+          "size": 3938
+        },
+        {
+          "name": "OpenSubtitles.Uploader.PRO.app.tar.gz",
+          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.13.1/OpenSubtitles.Uploader.PRO.app.tar.gz",
+          "size": 31796174
+        },
+        {
+          "name": "OpenSubtitles.Uploader.PRO.app.tar.gz.sig",
+          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.13.1/OpenSubtitles.Uploader.PRO.app.tar.gz.sig",
+          "size": 452
+        },
         {
           "name": "OpenSubtitles.Uploader.PRO_1.13.1_amd64.AppImage",
           "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.13.1/OpenSubtitles.Uploader.PRO_1.13.1_amd64.AppImage",
@@ -25,6 +95,11 @@
           "name": "OpenSubtitles.Uploader.PRO_1.13.1_amd64.deb",
           "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.13.1/OpenSubtitles.Uploader.PRO_1.13.1_amd64.deb",
           "size": 16331248
+        },
+        {
+          "name": "OpenSubtitles.Uploader.PRO_1.13.1_universal.dmg",
+          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.13.1/OpenSubtitles.Uploader.PRO_1.13.1_universal.dmg",
+          "size": 31430896
         },
         {
           "name": "OpenSubtitles.Uploader.PRO_1.13.1_x64-setup.exe",
@@ -740,51 +815,6 @@
           "name": "OpenSubtitles.Uploader.PRO_1.8.23_x64-setup.exe.sig",
           "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.8.23/OpenSubtitles.Uploader.PRO_1.8.23_x64-setup.exe.sig",
           "size": 464
-        }
-      ]
-    },
-    {
-      "version": "v1.8.22",
-      "name": "v1.8.22",
-      "published_at": "2026-09-08T04:30:50Z",
-      "body": "Version 1.8.22 - Session keep-alive and auth robustness\n\nKeep the OpenSubtitles session alive while the app is open, and stop\ntransient network failures from logging users out.\n\nThe app stores a server-issued PHPSESSID as its session token. The server\nexpires it six hours after the last request (Set-Cookie Max-Age=21600),\nand nothing was refreshing it.\n\nSession keep-alive:\n- Add XmlRpcService.noOperation() and an hourly keep-alive ping\n- Ping is best-effort: it never mutates authentication state, because\n  NoOperation answers 200 OK even for tokens the server never issued\n- Guard against timer stacking, stale in-flight state, and hung sockets\n- Revalidate with a fresh GetUserInfo on wake/refocus after an idle gap,\n  bypassing the one-hour user-info cache\n\nAuthentication fixes:\n- checkAuthStatus no longer discards stored credentials when the server\n  is simply unreachable; only an actual rejection logs the user out\n- Return the verdict instead of stashing it on the service singleton,\n  which two concurrent StrictMode inits could clobber\n- Retry an unverified session when connectivity returns\n- Await restoreAuthFromStorage; a promise is always truthy\n\nLatent bugs found by fixing the ESLint parser:\n- updateService: downloadPath/totalBytes were block-scoped to the try but\n  read in the catch, so the signature-validation download fallback threw\n  ReferenceError instead of running\n- DebugPanel: same pattern left the older-browser clipboard fallback dead\n\nSecurity:\n- Stop logging partial session ids and tokens in SessionManager,\n  sessionUtils, DebugPanel and TryUploadSubtitles\n- DebugPanel no longer copies a token prefix into the clipboard blob\n- Escape the token in every XML-RPC request body\n\nHousekeeping:\n- ESLint ecmaVersion 2021 -> 2022; static class fields broke the parser,\n  leaving eight service files silently unlinted\n- Store the session under the key detectSession actually reads, and purge\n  the orphaned write-only opensubtitles_session_id\n- Collapse two XML escapers into one, and make it null-safe\n- Sync Cargo.lock, stale since 1.8.18",
-      "html_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/tag/v1.8.22",
-      "prerelease": false,
-      "assets": [
-        {
-          "name": "latest.json",
-          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.8.22/latest.json",
-          "size": 4121
-        },
-        {
-          "name": "OpenSubtitles.Uploader.PRO_1.8.22_amd64.AppImage",
-          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.8.22/OpenSubtitles.Uploader.PRO_1.8.22_amd64.AppImage",
-          "size": 100684992
-        },
-        {
-          "name": "OpenSubtitles.Uploader.PRO_1.8.22_amd64.AppImage.sig",
-          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.8.22/OpenSubtitles.Uploader.PRO_1.8.22_amd64.AppImage.sig",
-          "size": 444
-        },
-        {
-          "name": "OpenSubtitles.Uploader.PRO_1.8.22_amd64.deb",
-          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.8.22/OpenSubtitles.Uploader.PRO_1.8.22_amd64.deb",
-          "size": 15336938
-        },
-        {
-          "name": "OpenSubtitles.Uploader.PRO_1.8.22_universal.dmg",
-          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.8.22/OpenSubtitles.Uploader.PRO_1.8.22_universal.dmg",
-          "size": 30079075
-        },
-        {
-          "name": "OpenSubtitles.Uploader.PRO_1.8.22_x64-setup.exe",
-          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.8.22/OpenSubtitles.Uploader.PRO_1.8.22_x64-setup.exe",
-          "size": 13095306
-        },
-        {
-          "name": "OpenSubtitles.Uploader.PRO_1.8.22_x64-setup.exe.sig",
-          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.8.22/OpenSubtitles.Uploader.PRO_1.8.22_x64-setup.exe.sig",
-          "size": 444
         }
       ]
     }
