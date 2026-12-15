@@ -1,8 +1,43 @@
 {
-  "generated_at": "2026-12-15T10:56:35.313Z",
+  "generated_at": "2026-12-15T11:05:08.624Z",
   "generator": "OpenSubtitles Uploader PRO Build System",
   "total_releases": 15,
   "releases": [
+    {
+      "version": "v1.13.1",
+      "name": "v1.13.1",
+      "published_at": "2026-12-15T10:57:58Z",
+      "body": "Version 1.13.1 - Set the frame rate by hand\n\n**Improvements:**\n- Every video now has an FPS picker next to its details. It starts on the frame rate read from the video; pick another one when the subtitle was timed for a different rate\n- Subtitles uploaded without a video show their FPS picker straight away, before a movie is identified\n\n**Bug fixes:**\n- Fixed a changed frame rate sometimes being ignored at upload, which sent the previous value instead\n- Fixed uploads for videos whose details could not be read sending empty duration and frame-count values",
+      "html_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/tag/v1.13.1",
+      "prerelease": false,
+      "assets": [
+        {
+          "name": "OpenSubtitles.Uploader.PRO_1.13.1_amd64.AppImage",
+          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.13.1/OpenSubtitles.Uploader.PRO_1.13.1_amd64.AppImage",
+          "size": 93997560
+        },
+        {
+          "name": "OpenSubtitles.Uploader.PRO_1.13.1_amd64.AppImage.sig",
+          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.13.1/OpenSubtitles.Uploader.PRO_1.13.1_amd64.AppImage.sig",
+          "size": 464
+        },
+        {
+          "name": "OpenSubtitles.Uploader.PRO_1.13.1_amd64.deb",
+          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.13.1/OpenSubtitles.Uploader.PRO_1.13.1_amd64.deb",
+          "size": 16331248
+        },
+        {
+          "name": "OpenSubtitles.Uploader.PRO_1.13.1_x64-setup.exe",
+          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.13.1/OpenSubtitles.Uploader.PRO_1.13.1_x64-setup.exe",
+          "size": 13398416
+        },
+        {
+          "name": "OpenSubtitles.Uploader.PRO_1.13.1_x64-setup.exe.sig",
+          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.13.1/OpenSubtitles.Uploader.PRO_1.13.1_x64-setup.exe.sig",
+          "size": 464
+        }
+      ]
+    },
     {
       "version": "v1.13.0",
       "name": "v1.13.0",
@@ -172,7 +207,7 @@
       "version": "v1.11.0",
       "name": "v1.11.0",
       "published_at": "2026-11-26T13:06:59Z",
-      "body": "Version 1.11.0 - Better upload limits, persistent sessions, and smarter duplicate detection\n\n## What's New\n\n### 🎯 Partial Batch Upload Support\n- **No more complete upload blocks!** When you hit your upload limit (50/50 or 200/200), the app now uploads what fits instead of blocking everything\n- Shows clear warning: \"Will upload X now, Y will be skipped (upload limit)\"\n- Button displays: \"UPLOAD X NOW\" with \"X/Y\" badge\n- Remaining subtitles are clearly indicated\n\n### 🔐 Extended Session Persistence\n> **Correction:** this release did not keep you logged in as described. The server still ended sessions after a few hours, so a restart still required logging in again. This is fixed in [v1.12.0](https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/tag/v1.12.0) with the new \"Keep me logged in\" option.\n\n### 🔍 Smarter Duplicate Detection\n- **Series-wide fallback warning:** When episode-specific IMDb ID cannot be resolved, the app now warns you\n- Shows `🟡 N on OS (series-wide)` instead of falsely claiming `���� 0 on OS — new language`\n- Tooltip explains data quality: \"Could not resolve episode-specific IMDb ID...\"\n- Prevents accidental duplicate uploads and admin flags\n\n## Bug Fixes\n- Fixed misleading \"new language\" indicator for TV episodes when using series-level fallback\n\n## Technical Details\n- Modified `uploadLimitPolicy.js` to support partial batch semantics\n- Extended `authService.js` session max age to 30 days\n- Added `isSeriesLevelFallback()` helper to track IMDb resolution quality\n- Updated `useOsDuplicateCount` hook to pass fallback flag through to UI\n- Enhanced `MatchedPairs.jsx` UI to show different badges for series-level vs episode-specific data\n",
+      "body": "Version 1.11.0 - Better upload limits, persistent sessions, and smarter duplicate detection\n\n## What's New\n\n### 🎯 Partial Batch Upload Support\n- **No more complete upload blocks!** When you hit your upload limit (50/50 or 200/200), the app now uploads what fits instead of blocking everything\n- Shows clear warning: \"Will upload X now, Y will be skipped (upload limit)\"\n- Button displays: \"UPLOAD X NOW\" with \"X/Y\" badge\n- Remaining subtitles are clearly indicated\n\n### 🔐 Extended Session Persistence\n> **Correction:** this release did not keep you logged in as described. The server still ended sessions after a few hours, so a restart still required logging in again. This is fixed in [v1.12.0](https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/tag/v1.12.0) with the new \"Keep me logged in\" option.\n\n### 🔍 Smarter Duplicate Detection\n- **Series-wide fallback warning:** When episode-specific IMDb ID cannot be resolved, the app now warns you\n- Shows `🟡 N on OS (series-wide)` instead of falsely claiming `🟢 0 on OS — new language`\n- Tooltip explains data quality: \"Could not resolve episode-specific IMDb ID...\"\n- Prevents accidental duplicate uploads and admin flags\n\n## Bug Fixes\n- Fixed misleading \"new language\" indicator for TV episodes when using series-level fallback\n\n## Technical Details\n- Modified `uploadLimitPolicy.js` to support partial batch semantics\n- Extended `authService.js` session max age to 30 days\n- Added `isSeriesLevelFallback()` helper to track IMDb resolution quality\n- Updated `useOsDuplicateCount` hook to pass fallback flag through to UI\n- Enhanced `MatchedPairs.jsx` UI to show different badges for series-level vs episode-specific data\n",
       "html_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/tag/v1.11.0",
       "prerelease": false,
       "assets": [
@@ -750,41 +785,6 @@
           "name": "OpenSubtitles.Uploader.PRO_1.8.22_x64-setup.exe.sig",
           "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.8.22/OpenSubtitles.Uploader.PRO_1.8.22_x64-setup.exe.sig",
           "size": 444
-        }
-      ]
-    },
-    {
-      "version": "v1.8.21",
-      "name": "v1.8.21",
-      "published_at": "2026-07-30T23:56:04Z",
-      "body": "Version 1.8.21 - Fix Upload button staying disabled after Clear All",
-      "html_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/tag/v1.8.21",
-      "prerelease": false,
-      "assets": [
-        {
-          "name": "latest.json",
-          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.8.21/latest.json",
-          "size": 1183
-        },
-        {
-          "name": "OpenSubtitles.Uploader.PRO_1.8.21_amd64.AppImage",
-          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.8.21/OpenSubtitles.Uploader.PRO_1.8.21_amd64.AppImage",
-          "size": 100676800
-        },
-        {
-          "name": "OpenSubtitles.Uploader.PRO_1.8.21_amd64.deb",
-          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.8.21/OpenSubtitles.Uploader.PRO_1.8.21_amd64.deb",
-          "size": 15329546
-        },
-        {
-          "name": "OpenSubtitles.Uploader.PRO_1.8.21_universal.dmg",
-          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.8.21/OpenSubtitles.Uploader.PRO_1.8.21_universal.dmg",
-          "size": 30066805
-        },
-        {
-          "name": "OpenSubtitles.Uploader.PRO_1.8.21_x64-setup.exe",
-          "download_url": "https://github.com/opensubtitles/OpenSubtitles-Uploader-PRO/releases/download/v1.8.21/OpenSubtitles.Uploader.PRO_1.8.21_x64-setup.exe",
-          "size": 13098960
         }
       ]
     }
