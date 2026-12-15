@@ -6,11 +6,21 @@ import { SubtitleUploadOptions, SubtitleUploadOptionsPanel } from './SubtitleUpl
 import { MovieSearch } from './MovieSearch.jsx';
 import { VideoMetadataDisplay } from './VideoMetadataDisplay.jsx';
 import { FpsSelect } from './FpsSelect.jsx';
+import { applyFpsOverride } from '../utils/fpsUtils.js';
 import { openExternal } from '../utils/urlUtils.jsx';
 
 // Inline component to avoid setState during render issues
 const VideoMetadataInline = React.memo(
-  ({ filePath, getVideoMetadata, isMetadataLoading, getMetadataError }) => {
+  ({
+    filePath,
+    getVideoMetadata,
+    isMetadataLoading,
+    getMetadataError,
+    fpsOverride = '',
+    onFpsChange,
+    colors,
+    isDark,
+  }) => {
     const metadata = React.useMemo(() => {
       try {
         return getVideoMetadata ? getVideoMetadata(filePath) : null;
@@ -38,15 +48,33 @@ const VideoMetadataInline = React.memo(
       }
     }, [getMetadataError, filePath]);
 
+    // The frame rate is shown as a picker, so it can be corrected in place
+    const fpsPicker = detectedFps =>
+      onFpsChange ? (
+        <FpsSelect
+          value={fpsOverride}
+          onChange={onFpsChange}
+          detectedFps={detectedFps}
+          colors={colors}
+          isDark={isDark}
+        />
+      ) : null;
+
     if (isLoading) {
       return <span title="Extracting video metadata...">📹 Extracting metadata...</span>;
     }
 
     if (error) {
-      return <span title={`Metadata extraction failed: ${error}`}>⚠️ Metadata failed</span>;
+      return (
+        <>
+          <span title={`Metadata extraction failed: ${error}`}>⚠️ Metadata failed</span>
+          {fpsPicker(null)}
+        </>
+      );
     }
 
     if (metadata) {
+      const movieframes = applyFpsOverride(metadata, fpsOverride)?.movieframes;
       return (
         <>
           {metadata.durationFormatted && metadata.durationFormatted !== 'unknown' && (
@@ -54,15 +82,15 @@ const VideoMetadataInline = React.memo(
               ⏱️ {metadata.durationFormatted}
             </span>
           )}
-          {metadata.fps && (
-            <span title={`Frame Rate: ${metadata.fps} FPS`}>📽️ {metadata.fps} FPS</span>
-          )}
+          {onFpsChange
+            ? fpsPicker(metadata.fps)
+            : metadata.fps && (
+                <span title={`Frame Rate: ${metadata.fps} FPS`}>📽️ {metadata.fps} FPS</span>
+              )}
           {metadata.resolution && metadata.resolution !== 'unknown' && (
             <span title={`Resolution: ${metadata.resolution}`}>📺 {metadata.resolution}</span>
           )}
-          {metadata.movieframes && (
-            <span title={`Movie Frames: ${metadata.movieframes}`}>🎞️ {metadata.movieframes}</span>
-          )}
+          {movieframes && <span title={`Movie Frames: ${movieframes}`}>🎞️ {movieframes}</span>}
           {metadata.videoCodec && metadata.videoCodec !== 'unknown' && (
             <span title={`Video Codec: ${metadata.videoCodec}`}>🎬 {metadata.videoCodec}</span>
           )}
@@ -75,7 +103,7 @@ const VideoMetadataInline = React.memo(
       );
     }
 
-    return null;
+    return fpsPicker(null);
   }
 );
 
@@ -241,7 +269,7 @@ export const MatchedPairs = ({
                     })()}
                   </div>
                   <div
-                    className="text-sm flex items-center gap-2"
+                    className="text-sm flex flex-wrap items-center gap-x-3 gap-y-1 [&>span]:whitespace-nowrap"
                     style={{ color: themeColors.textSecondary }}
                   >
                     <span title={`File Size: ${formatFileSize(pair.video.size)}`}>
@@ -275,17 +303,15 @@ export const MatchedPairs = ({
                       getVideoMetadata={getVideoMetadata}
                       isMetadataLoading={isMetadataLoading}
                       getMetadataError={getMetadataError}
+                      fpsOverride={videoFpsOverrides[pair.video.fullPath] || ''}
+                      onFpsChange={
+                        onVideoFpsChange
+                          ? fps => onVideoFpsChange(pair.video.fullPath, fps)
+                          : undefined
+                      }
+                      colors={themeColors}
+                      isDark={isDark}
                     />
-
-                    {onVideoFpsChange && (
-                      <FpsSelect
-                        value={videoFpsOverrides[pair.video.fullPath] || ''}
-                        onChange={fps => onVideoFpsChange(pair.video.fullPath, fps)}
-                        detectedFps={getVideoMetadata?.(pair.video.fullPath)?.fps}
-                        colors={themeColors}
-                        isDark={isDark}
-                      />
-                    )}
 
                     {/* MKV Extraction Status */}
                     {pair.video.hasMkvSubtitleExtraction && pair.video.mkvExtractionStatus && (

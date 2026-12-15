@@ -489,13 +489,13 @@ export const OrphanedSubtitles = ({
 
                 {/* No video to read the frame rate from, so it is picked by hand */}
                 {onOrphanedSubtitlesFpsChange && (
-                  <div className="mt-2">
+                  <div className="mt-2 text-sm" style={{ color: themeColors.textSecondary }}>
                     <FpsSelect
                       value={orphanedSubtitlesFps?.[subtitle.fullPath] || ''}
                       onChange={fps => onOrphanedSubtitlesFpsChange(subtitle.fullPath, fps)}
                       colors={themeColors}
                       isDark={isDark}
-                      label="Video FPS"
+                      label="Video:"
                     />
                   </div>
                 )}
