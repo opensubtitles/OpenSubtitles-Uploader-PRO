@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import UpdateSettings from './UpdateSettings.jsx';
+import { validateTranslator } from '../utils/translatorUtils.js';
 
 export const ConfigOverlay = ({
   isOpen,
@@ -49,16 +50,6 @@ export const ConfigOverlay = ({
       setTranslatorError('');
     }
   }, [config]);
-
-  // Translator validation function
-  const validateTranslator = value => {
-    if (!value) return ''; // Empty is allowed
-    const translatorRegex = /^[\w\.\-\ ]{3,32}$/;
-    if (!translatorRegex.test(value)) {
-      return 'Translator must be 3-32 characters, letters, numbers, hyphen, underscore, dot, space only';
-    }
-    return '';
-  };
 
   // Click outside to close dropdowns
   useEffect(() => {
@@ -582,13 +573,13 @@ export const ConfigOverlay = ({
                   Default Translator
                 </label>
                 <p className="text-xs" style={{ color: colors.textSecondary }}>
-                  Pre-fill translator field for all subtitles (3-32 characters, a-Z 0-9 _ - . space)
+                  Pre-fill translator field for all subtitles (3-32 characters, a-Z 0-9 _ - . space ( ))
                 </p>
                 <input
                   type="text"
                   value={localConfig.defaultTranslator || ''}
                   onChange={e => handleChange('defaultTranslator', e.target.value)}
-                  placeholder="Enter default translator name (3-32 chars, a-Z 0-9 _ -. )"
+                  placeholder="Enter default translator name (3-32 chars, a-Z 0-9 _ -. ( ))"
                   className={`w-full px-3 py-2 text-sm rounded-lg border transition-colors focus:outline-none focus:ring-2 ${translatorError ? 'border-red-500' : ''}`}
                   style={{
                     backgroundColor: colors.background,

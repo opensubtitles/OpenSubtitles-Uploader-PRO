@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { getBestMovieDetectionName } from '../utils/fileUtils.js';
 import { HD_DETECTION_REGEX } from '../utils/constants.js';
+import { validateTranslator, TRANSLATOR_PLACEHOLDER } from '../utils/translatorUtils.js';
 
 export const SubtitleUploadOptions = ({
   subtitlePath,
@@ -56,16 +57,6 @@ export const SubtitleUploadOptions = ({
     processedHdRef.current = false;
     processedHearingImpairedRef.current = false;
   }, [subtitlePath]);
-
-  // Translator validation function
-  const validateTranslator = value => {
-    if (!value) return ''; // Empty is allowed
-    const translatorRegex = /^[\w\.\-\ ]{3,32}$/;
-    if (!translatorRegex.test(value)) {
-      return 'Translator must be 3-32 characters, letters, numbers, hyphen, underscore, dot, space only';
-    }
-    return '';
-  };
 
   // Initialize translator with default value from config when subtitle path changes
   useEffect(() => {
@@ -607,7 +598,7 @@ export const SubtitleUploadOptions = ({
               type="text"
               value={localTranslatorValue || currentOptions.subtranslator || ''}
               onChange={e => handleFieldChange('subtranslator', e.target.value)}
-              placeholder="Who translated the subtitles (3-32 chars, a-Z 0-9 -_. )"
+              placeholder={TRANSLATOR_PLACEHOLDER}
               className={`flex-1 px-2 py-1 text-xs rounded border ${translatorError ? 'border-red-500' : ''}`}
               style={{
                 backgroundColor: colors.cardBackground,
