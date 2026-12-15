@@ -59,33 +59,9 @@ export const MovieDisplay = ({
   getGuessItProcessingStatus, // Function to get GuessIt processing status
   getFormattedTags, // Function to get formatted GuessIt tags
   isOrphanedSubtitle = false, // Flag to show if this is for orphaned subtitle
-  orphanedSubtitlesFps = {}, // FPS settings for orphaned subtitles
-  onOrphanedSubtitlesFpsChange, // Function to handle FPS changes
 }) => {
   // SAFE: Separate state for enhanced episode data to avoid setState during render
   const [enhancedEpisodeData, setEnhancedEpisodeData] = React.useState(null);
-
-  // FPS dropdown state management
-  const [fpsDropdownOpen, setFpsDropdownOpen] = React.useState({});
-  const [fpsSearchTerm, setFpsSearchTerm] = React.useState({});
-
-  // FPS options for orphaned subtitles
-  const fpsOptions = [
-    { value: '', label: 'Select FPS' },
-    { value: '23.976', label: '23.976 FPS - NTSC Film' },
-    { value: '24', label: '24 FPS - Cinema' },
-    { value: '25', label: '25 FPS - PAL' },
-    { value: '29.97', label: '29.97 FPS - NTSC' },
-    { value: '30', label: '30 FPS - True NTSC' },
-    { value: '47.952', label: '47.952 FPS - Double NTSC' },
-    { value: '48', label: '48 FPS - HFR' },
-    { value: '50', label: '50 FPS - PAL HFR' },
-    { value: '59.94', label: '59.94 FPS - NTSC HFR' },
-    { value: '60', label: '60 FPS - True HFR' },
-    { value: '100', label: '100 FPS - Double PAL' },
-    { value: '119.88', label: '119.88 FPS - Double NTSC' },
-    { value: '120', label: '120 FPS - UHFR' },
-  ];
 
   // Default to light theme colors if not provided
   const themeColors = colors || {
@@ -312,133 +288,6 @@ export const MovieDisplay = ({
     const xmlRpcEpisode = movieData ? buildXmlRpcEpisodeData(movieData, guessItVideoData) : null;
     setEnhancedEpisodeData(xmlRpcEpisode ? { ...movieData, ...xmlRpcEpisode } : null);
   }, [movieGuesses, videoPath, featuresByImdbId, guessItData, fetchFeaturesByImdbId]);
-
-  // Handle click outside for FPS dropdowns
-  React.useEffect(() => {
-    const handleClickOutside = event => {
-      // Close all open FPS dropdowns if clicking outside
-      const hasOpenDropdowns = Object.values(fpsDropdownOpen).some(open => open);
-      if (hasOpenDropdowns && !event.target.closest('.fps-dropdown-container')) {
-        setFpsDropdownOpen({});
-        setFpsSearchTerm({});
-      }
-    };
-
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [fpsDropdownOpen]);
-
-  // Helper functions for FPS dropdowns
-  const toggleFpsDropdown = key => {
-    setFpsDropdownOpen(prev => ({
-      ...prev,
-      [key]: !prev[key],
-    }));
-    setFpsSearchTerm(prev => ({ ...prev, [key]: '' }));
-  };
-
-  const handleFpsSelect = (key, value) => {
-    if (onOrphanedSubtitlesFpsChange) {
-      onOrphanedSubtitlesFpsChange(key, value);
-    }
-    setFpsDropdownOpen(prev => ({ ...prev, [key]: false }));
-    setFpsSearchTerm(prev => ({ ...prev, [key]: '' }));
-  };
-
-  const handleFpsSearch = (key, value) => {
-    setFpsSearchTerm(prev => ({ ...prev, [key]: value }));
-  };
-
-  // Searchable FPS dropdown component
-  const SearchableFpsDropdown = ({ dropdownKey, currentValue }) => (
-    <div className="fps-dropdown-container relative">
-      <button
-        type="button"
-        onClick={() => toggleFpsDropdown(dropdownKey)}
-        className="rounded px-2 py-1 text-xs focus:outline-none focus:ring-1 min-w-[200px] text-left flex items-center justify-between"
-        style={{
-          backgroundColor: isDark ? '#3a3a3a' : '#f8f9fa',
-          color: themeColors.text,
-          border: `1px solid ${themeColors.border}`,
-        }}
-        onFocus={e => {
-          e.target.style.boxShadow = `0 0 0 1px ${themeColors.success}`;
-        }}
-        onBlur={e => {
-          e.target.style.boxShadow = 'none';
-        }}
-      >
-        <span>
-          {currentValue
-            ? fpsOptions.find(fps => fps.value === currentValue)?.label || `${currentValue} FPS`
-            : 'Select FPS'}
-        </span>
-        <span className="ml-2">▼</span>
-      </button>
-
-      {fpsDropdownOpen[dropdownKey] && (
-        <div
-          className="absolute top-full left-0 mt-1 rounded shadow-lg z-10 min-w-full max-h-60 overflow-hidden"
-          style={{
-            backgroundColor: themeColors.cardBackground || (isDark ? '#2a2a2a' : '#fff'),
-            border: `1px solid ${themeColors.border}`,
-          }}
-        >
-          {/* Search input */}
-          <div className="p-2" style={{ borderBottom: `1px solid ${themeColors.border}` }}>
-            <input
-              type="text"
-              placeholder="Type to search FPS..."
-              value={fpsSearchTerm[dropdownKey] || ''}
-              onChange={e => handleFpsSearch(dropdownKey, e.target.value)}
-              className="w-full text-xs px-2 py-1 rounded border focus:outline-none focus:ring-1"
-              style={{
-                backgroundColor: isDark ? '#3a3a3a' : '#f8f9fa',
-                color: themeColors.text,
-                borderColor: themeColors.border,
-              }}
-              onFocus={e => {
-                e.target.style.borderColor = themeColors.success;
-                e.target.style.boxShadow = `0 0 0 1px ${themeColors.success}`;
-              }}
-              onBlur={e => {
-                e.target.style.borderColor = themeColors.border;
-                e.target.style.boxShadow = 'none';
-              }}
-            />
-          </div>
-
-          {/* FPS options */}
-          <div className="max-h-48 overflow-y-auto">
-            {fpsOptions
-              .filter(fps => {
-                const searchTerm = fpsSearchTerm[dropdownKey] || '';
-                if (!searchTerm) return true;
-                const search = searchTerm.toLowerCase();
-                return (
-                  fps.label.toLowerCase().includes(search) || fps.value.toString().includes(search)
-                );
-              })
-              .map(fps => (
-                <button
-                  key={fps.value}
-                  type="button"
-                  onClick={() => handleFpsSelect(dropdownKey, fps.value)}
-                  className="w-full text-left px-3 py-2 text-xs hover:opacity-80 transition-opacity"
-                  style={{
-                    backgroundColor:
-                      currentValue === fps.value ? themeColors.success : 'transparent',
-                    color: currentValue === fps.value ? '#fff' : themeColors.text,
-                  }}
-                >
-                  {fps.label}
-                </button>
-              ))}
-          </div>
-        </div>
-      )}
-    </div>
-  );
 
   // SAFE: Render logic after all hooks to prevent "Rendered fewer hooks than expected" error
   const renderContent = () => {
@@ -983,15 +832,6 @@ export const MovieDisplay = ({
                         </a>
                       </div>
 
-                      {/* FPS Dropdown for orphaned subtitles */}
-                      {isOrphanedSubtitle && onOrphanedSubtitlesFpsChange && (
-                        <div className="mt-2">
-                          <SearchableFpsDropdown
-                            dropdownKey={videoPath}
-                            currentValue={orphanedSubtitlesFps[videoPath] || ''}
-                          />
-                        </div>
-                      )}
                     </>
                   ) : (
                     /* Main content IMDb - Primary for upload */
@@ -1026,15 +866,6 @@ export const MovieDisplay = ({
                         </span>
                       </div>
 
-                      {/* FPS Dropdown for orphaned subtitles */}
-                      {isOrphanedSubtitle && onOrphanedSubtitlesFpsChange && (
-                        <div className="mt-2">
-                          <SearchableFpsDropdown
-                            dropdownKey={videoPath}
-                            currentValue={orphanedSubtitlesFps[videoPath] || ''}
-                          />
-                        </div>
-                      )}
                     </>
                   )}
                 </div>
@@ -1126,15 +957,6 @@ export const MovieDisplay = ({
                         </a>
                       </div>
 
-                      {/* FPS Dropdown for orphaned subtitles */}
-                      {isOrphanedSubtitle && onOrphanedSubtitlesFpsChange && (
-                        <div className="mt-2">
-                          <SearchableFpsDropdown
-                            dropdownKey={videoPath}
-                            currentValue={orphanedSubtitlesFps[videoPath] || ''}
-                          />
-                        </div>
-                      )}
                     </>
                   ) : (
                     /* Main content IMDb - Primary for upload (fallback) */
@@ -1169,15 +991,6 @@ export const MovieDisplay = ({
                         </span>
                       </div>
 
-                      {/* FPS Dropdown for orphaned subtitles */}
-                      {isOrphanedSubtitle && onOrphanedSubtitlesFpsChange && (
-                        <div className="mt-2">
-                          <SearchableFpsDropdown
-                            dropdownKey={videoPath}
-                            currentValue={orphanedSubtitlesFps[videoPath] || ''}
-                          />
-                        </div>
-                      )}
                     </>
                   )}
                 </div>

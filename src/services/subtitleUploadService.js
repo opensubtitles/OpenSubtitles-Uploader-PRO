@@ -4,6 +4,7 @@ import { HD_DETECTION_REGEX } from '../utils/constants.js';
 import { cleanReleaseName } from '../utils/releaseNameUtils.js';
 import { buildXmlRpcEpisodeData } from '../utils/fileUtils.js';
 import { UploadLedgerService } from './uploadLedgerService.js';
+import { applyFpsOverride, videoMetadataParams } from '../utils/fpsUtils.js';
 
 /**
  * Service for uploading subtitles to OpenSubtitles
@@ -37,6 +38,7 @@ export class SubtitleUploadService {
     onProgress,
     getVideoMetadata, // Add video metadata getter
     orphanedSubtitlesFps = {}, // Add FPS settings for orphaned subtitles
+    videoFpsOverrides = {}, // Frame rates picked by hand for videos, by video path
     config = {}, // Add config object for settings
     userInfo = null, // Account behind the upload — drives the local ledger and limits
   }) {
@@ -54,6 +56,13 @@ export class SubtitleUploadService {
     };
 
     const uploadedAnonymously = config.uploadAsAnonymous === true;
+
+    // Extracted video metadata, with any frame rate the user picked by hand.
+    const getUploadVideoMetadata = videoPath =>
+      applyFpsOverride(
+        getVideoMetadata ? getVideoMetadata(videoPath) : null,
+        videoFpsOverrides[videoPath]
+      );
 
     /**
      * Record an outcome in the local ledger. Never allowed to break an upload:
@@ -199,7 +208,7 @@ export class SubtitleUploadService {
               uploadOptions,
               combinedLanguages,
               addDebugInfo,
-              getVideoMetadata,
+              getVideoMetadata: getUploadVideoMetadata,
             });
 
             const tryUploadResponse = await XmlRpcService.tryUploadSubtitles(
@@ -246,7 +255,7 @@ export class SubtitleUploadService {
                   uploadOptions,
                   combinedLanguages,
                   addDebugInfo,
-                  getVideoMetadata,
+                  getVideoMetadata: getUploadVideoMetadata,
                 });
 
                 actualUploadResponse = await XmlRpcService.uploadSubtitles(
@@ -726,11 +735,7 @@ export class SubtitleUploadService {
         idmovieimdb: uploadImdbId,
 
         // Add video metadata parameters for TryUploadSubtitles
-        ...(videoMetadata && {
-          movietimems: videoMetadata.movietimems?.toString(),
-          moviefps: videoMetadata.moviefps?.toString(),
-          movieframes: videoMetadata.movieframes?.toString(),
-        }),
+        ...videoMetadataParams(videoMetadata),
       };
 
       addDebugInfo(`✅ Prepared subtitle data for: ${subtitle.name}`);
@@ -897,11 +902,7 @@ export class SubtitleUploadService {
         subcontent: subtitleInfo.contentGzipBase64,
 
         // Add video metadata parameters for OpenSubtitles API
-        ...(videoMetadata && {
-          movietimems: videoMetadata.movietimems?.toString(),
-          moviefps: videoMetadata.moviefps?.toString(),
-          movieframes: videoMetadata.movieframes?.toString(),
-        }),
+        ...videoMetadataParams(videoMetadata),
       };
 
       addDebugInfo(`✅ Prepared actual upload data for: ${subtitle.name}`);

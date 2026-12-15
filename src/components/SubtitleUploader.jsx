@@ -162,6 +162,7 @@ function SubtitleUploaderInner() {
   const [subcontentData, setSubcontentData] = useState({}); // New state for subcontent data
   const [uploadOptions, setUploadOptions] = useState({}); // New state for upload options (release name, comments, etc.)
   const [orphanedSubtitlesFps, setOrphanedSubtitlesFps] = useState({}); // New state for orphaned subtitles FPS
+  const [videoFpsOverrides, setVideoFpsOverrides] = useState({}); // Frame rates picked by hand, by video path
   const initialUploadProgress = {
     isUploading: false,
     isComplete: false,
@@ -820,6 +821,16 @@ function SubtitleUploaderInner() {
     [addDebugInfo]
   );
 
+  // A frame rate picked by hand for a video; empty goes back to the detected rate
+  const handleVideoFpsChange = useCallback((videoPath, fps) => {
+    setVideoFpsOverrides(prev => {
+      const next = { ...prev };
+      if (fps) next[videoPath] = fps;
+      else delete next[videoPath];
+      return next;
+    });
+  }, []);
+
   // Handle orphaned subtitles FPS change
   const handleOrphanedSubtitlesFpsChange = useCallback((subtitlePath, fps) => {
     setOrphanedSubtitlesFps(prev => ({
@@ -941,6 +952,7 @@ function SubtitleUploaderInner() {
           combinedLanguages,
           addDebugInfo,
           orphanedSubtitlesFps,
+          videoFpsOverrides,
           onProgress: (processed, total, details = {}) => {
             setTimeout(() => {
               setUploadProgress(prev => ({
@@ -1100,6 +1112,12 @@ function SubtitleUploaderInner() {
       getSubtitleLanguage,
       getUploadEnabled,
       combinedLanguages,
+      uploadOptions,
+      orphanedSubtitlesFps,
+      videoFpsOverrides,
+      getVideoMetadata,
+      config,
+      userInfo,
     ]
   );
 
@@ -1709,6 +1727,8 @@ function SubtitleUploaderInner() {
       // Clear all hook state completely (this will reset everything)
       clearAllState(); // Movie guesses, features, processing state
       setSeriesNotice(null);
+      setVideoFpsOverrides({});
+      setOrphanedSubtitlesFps({});
       clearAllGuessItState(); // GuessIt data and processing state
       clearAllLanguageState(); // Language detection processing state
       clearSubtitleLanguages(); // Subtitle language selections
@@ -2379,6 +2399,8 @@ function SubtitleUploaderInner() {
     // Clear all hook state completely (same as file drop)
     clearAllState(); // Movie guesses, features, processing state - THIS CLEARS IMDB IDs!
     setSeriesNotice(null);
+    setVideoFpsOverrides({});
+    setOrphanedSubtitlesFps({});
     clearAllGuessItState(); // GuessIt data and processing state
     clearAllLanguageState(); // Language detection processing state
     clearSubtitleLanguages(); // Subtitle language selections
@@ -2918,6 +2940,8 @@ function SubtitleUploaderInner() {
               colors={colors}
               isDark={isDark}
               getVideoMetadata={getVideoMetadata}
+              videoFpsOverrides={videoFpsOverrides}
+              onVideoFpsChange={handleVideoFpsChange}
               isMetadataLoading={isMetadataLoading}
               getMetadataError={getMetadataError}
               validationErrors={validationErrors}

@@ -5,6 +5,7 @@ import { MovieDisplay } from './MovieDisplay.jsx';
 import { SubtitleUploadOptions, SubtitleUploadOptionsPanel } from './SubtitleUploadOptions.jsx';
 import { MovieSearch } from './MovieSearch.jsx';
 import { VideoMetadataDisplay } from './VideoMetadataDisplay.jsx';
+import { FpsSelect } from './FpsSelect.jsx';
 import { openExternal } from '../utils/urlUtils.jsx';
 
 // Inline component to avoid setState during render issues
@@ -111,6 +112,8 @@ export const MatchedPairs = ({
   isDark, // Dark mode flag
   // Video metadata props
   getVideoMetadata, // Function to get video metadata
+  videoFpsOverrides = {}, // Frame rates picked by hand, by video path
+  onVideoFpsChange, // (videoPath, fps) => void
   isMetadataLoading, // Function to check if metadata is loading
   getMetadataError, // Function to get metadata error
   validationErrors = [], // New prop for validation errors to highlight problematic subtitles
@@ -273,6 +276,16 @@ export const MatchedPairs = ({
                       isMetadataLoading={isMetadataLoading}
                       getMetadataError={getMetadataError}
                     />
+
+                    {onVideoFpsChange && (
+                      <FpsSelect
+                        value={videoFpsOverrides[pair.video.fullPath] || ''}
+                        onChange={fps => onVideoFpsChange(pair.video.fullPath, fps)}
+                        detectedFps={getVideoMetadata?.(pair.video.fullPath)?.fps}
+                        colors={themeColors}
+                        isDark={isDark}
+                      />
+                    )}
 
                     {/* MKV Extraction Status */}
                     {pair.video.hasMkvSubtitleExtraction && pair.video.mkvExtractionStatus && (
